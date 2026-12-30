@@ -2,11 +2,12 @@
 import { COLLECTION } from '../../app/js/content/puzzles.js'
 import { cellsAt } from '../../app/js/core/grid.js'
 import { play, startPlay } from '../../app/js/core/help.js'
-import { boardOfPlay, isState, moveTo, newState, record, startSession, startTaster } from '../../app/js/core/progress.js'
+import { boardOfPlay, isState, LADDER, moveTo, newState, record, startSession, startTaster } from '../../app/js/core/progress.js'
 import { snap } from '../../app/js/core/rules.js'
 import { nextMoves } from '../../app/js/core/solve.js'
+import { boardOf } from '../../app/js/core/variants.js'
 import { newSettings, SETTINGS_KEY, STATE_KEY } from '../../app/js/core/store.js'
-import { until } from './driver.js'
+import { sleep, until } from './driver.js'
 
 const act = (state,input) => record(COLLECTION,state,play(boardOfPlay(COLLECTION,state.play).board,state.play.game,input).state)
 
@@ -23,6 +24,39 @@ export function boardState(step,which,{ inputs = [], mode, count = 3, helpAt } =
 }
 export const tasterState = (index,inputs = []) =>
   checked(inputs.reduce(act,startTaster(COLLECTION,newState(),index,(board,mode) => startPlay(board,mode))))
+// 풀이로 가는 다음 입력 하나. 막힌 배치면 놓인 조각을 다시 집는다. 자리는 core의 풀이 탐색이 정한다.
+function nextInput(board,state) {
+  const moves = nextMoves(board,state)
+  const move = moves.find(({ piece }) => piece === state.held) ?? moves[0]
+  const press = ([x,y]) => ({ type:'board', point:[x + 0.5,y + 0.5] })
+  if (!move) {
+    const stuck = state.pieces.findIndex(({ at }) => at)
+    return press(cellsAt(board.pieces[stuck].shape,state.pieces[stuck].turn,state.pieces[stuck].at)[0])
+  }
+  if (state.held !== move.piece) return { type:'tray', piece:move.piece }
+  if (move.spins) return { type:'turn' }
+  return move.cells.map(press).find(({ point }) => String(snap(board,state,move.piece,point).at) === String(move.at))
+}
+function solved(board) {
+  let state = startPlay(board,'plain')
+  while (!state.done) state = play(board,state,nextInput(board,state)).state
+  return state
+}
+// 끝낸 판이 있는 지도의 상태. step은 지금 걸음, made는 작품이 있는 원판을 고르는 함수나 ID 목록이다. rev를 바꾸면 다시 할 수 없는 작품이 된다.
+export function villageState(step = 'a1',made = [],{ rev = 1 } = {}) {
+  const wanted = typeof made === 'function' ? made : id => made.includes(id)
+  const start = newState()
+  const at = { spot:null, clean:0, helped:0, prop:false, propDone:0, quits:0, finished:0, quit:0, passed:true }
+  const steps = LADDER.slice(0,LADDER.indexOf(step)).filter(item => COLLECTION.steps.some(list => list.step === item))
+  const works = Object.fromEntries(COLLECTION.steps.flatMap(({ demo, guided, solo }) => [demo,guided,...solo]).filter(({ id }) => wanted(id)).map(entry => {
+    const board = boardOf(COLLECTION,entry)
+    const { pieces } = solved(board)
+    return [entry.id,{ rev, variant:entry.variant, fixed:board.fixed,
+      placed:pieces.flatMap(({ turn, at:spot },i) => spot ? [{ shape:board.pieces[i].shape, turn, at:spot }] : []) }]
+  }))
+  return checked({ ...start, progress:{ ...start.progress, step, far:step, works,
+    steps:Object.fromEntries(steps.map(item => [item,at])) } })
+}
 function checked(state) {
   if (!isState(JSON.parse(JSON.stringify(state)))) throw new Error('합성 상태의 형식이 맞지 않음')
   return state
@@ -72,19 +106,16 @@ export async function solveByTap(page) {
     await rest(page)
     const { board } = boardOfPlay(COLLECTION,now)
     const before = JSON.stringify(now.game)
-    const moves = nextMoves(board,now.game)
-    const move = moves.find(({ piece }) => piece === now.game.held) ?? moves[0]
-    if (!move) {
-      const stuck = now.game.pieces.findIndex(({ at }) => at)
-      const [x,y] = cellsAt(board.pieces[stuck].shape,now.game.pieces[stuck].turn,now.game.pieces[stuck].at)[0]
-      await page.tap(cell(x,y))
-    } else if (now.game.held !== move.piece) await page.tap(slot(move.piece))
-    else if (move.spins) await page.tap('.turn')
-    else {
-      const spot = move.cells.find(([x,y]) => String(snap(board,now.game,move.piece,[x + 0.5,y + 0.5]).at) === String(move.at))
-      await page.tap(cell(...spot))
-    }
+    const { type, piece, point } = nextInput(board,now.game)
+    await page.tap(type === 'tray' ? slot(piece) : type === 'turn' ? '.turn' : cell(...point.map(Math.floor)))
     await gameWhen(page,next => JSON.stringify(next) !== before,`${now.id} 누름`)
   }
   throw new Error('판을 끝내지 못함')
 }
+
+// 장면의 시계만 줄이는 글. before에 넣는다. 차례와 입력 막기는 그대로다.
+export const FAST = 'const wait = setTimeout; window.setTimeout = (run,ms,...rest) => wait(run,ms / 5,...rest)'
+// 화면이나 버튼이 나타나고, 앱이 이어 누른 손으로 보는 시간까지 지날 때까지.
+export const button = async (page,selector) => { await until(() => page.box(selector),selector); await sleep(400) }
+export const onto = (page,name) => button(page,`.${name}-screen`)
+export const quit = async page => { await page.tap('.stop'); await page.tap('[data-hit="leave"]') }

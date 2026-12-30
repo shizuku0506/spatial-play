@@ -19,6 +19,20 @@ const rect = (x,y,width,height) => ({ x, y, width, height })
 export const middleOf = ({ x, y, width, height }) => [x + width / 2,y + height / 2]
 export const span = cells => [0,1].map(axis => Math.max(...cells.map(cell => cell[axis])) - Math.min(...cells.map(cell => cell[axis])) + 1)
 
+// 모든 화면이 함께 쓰는 틀. 누름 대상을 둘 수 있는 left, right, bottom 안쪽과, 위의 버튼 줄 아래에서 시작하는 start다.
+function frameOf({ width, height, safe }) {
+  const left = Math.max(EDGE,safe.left)
+  const right = width - Math.max(EDGE,safe.right)
+  const top = safe.top + 10
+  const big = Math.min(width,height) >= 600
+  const hintSize = big ? 88 : 76
+  const stopSize = big ? 64 : 56
+  return {
+    wide:width > height, left, right, top, bottom:height - safe.bottom - EDGE, big, hintSize, stopSize, start:top + hintSize + GAP,
+    stop:rect(left,top + (hintSize - stopSize) / 2,stopSize,stopSize), hint:rect(right - hintSize,top,hintSize,hintSize)
+  }
+}
+
 // 화면 { width, height, safe:{ top, right, bottom, left } }의 큰 자리.
 //   wide     가로 화면. 판이 왼쪽, 조각함이 오른쪽이다
 //   cell     판의 한 칸
@@ -29,15 +43,7 @@ export const span = cells => [0,1].map(axis => Math.max(...cells.map(cell => cel
 //   turn     돌리기 표시의 한 변
 //   stop, hint, lots   그만하기, 힌트, 남은 판 수 그림
 export function screenLayout({ width, height, safe }) {
-  const wide = width > height
-  const left = Math.max(EDGE,safe.left)
-  const right = width - Math.max(EDGE,safe.right)
-  const top = safe.top + 10
-  const bottom = height - safe.bottom - EDGE
-  const big = Math.min(width,height) >= 600
-  const hintSize = big ? 88 : 76
-  const stopSize = big ? 64 : 56
-  const start = top + hintSize + GAP
+  const { wide, left, right, top, bottom, big, hintSize, stopSize, start, stop, hint } = frameOf({ width, height, safe })
   const room = bottom - start
   const cell = Math.floor(Math.min(CELL_MAX,wide
     ? Math.min(room / BOARD_MAX,(right - left) * 0.46 / BOARD_MAX)
@@ -54,11 +60,10 @@ export function screenLayout({ width, height, safe }) {
   const tray = wide
     ? rect(panel.x + 16,start,right - panel.x - 16,room)
     : rect(left,panel.y + 10,right - left,bottom - panel.y - 10)
-  const stop = rect(left,top + (hintSize - stopSize) / 2,stopSize,stopSize)
   return {
     width, height, wide, cell, box, panel, tray, stop, turn:big ? 96 : TOUCH,
     scene:wide ? rect(0,0,panel.x + 20,height) : rect(0,0,width,panel.y + 24),
-    hint:rect(right - hintSize,top,hintSize,hintSize),
+    hint,
     lots:rect(left + stopSize + GAP,top,(wide ? panel.x : right - hintSize) - left - stopSize - GAP * 2,hintSize)
   }
 }
@@ -151,4 +156,56 @@ export function crossing(cells) {
     })
   }
   return { down, steps:[] }
+}
+
+// 넓이 안에 count개를 가장 크게 늘어놓는다. 덜 찬 마지막 줄은 가운데에 둔다. ratio는 폭을 높이로 나눈 값이다.
+export function tile(area,count,{ gap = GAP, ratio = 1, max = Infinity } = {}) {
+  let best = { width:0 }
+  for (let cols = 1; cols <= count; cols++) {
+    const rows = Math.ceil(count / cols)
+    const width = Math.min(max,(area.width - gap * (cols - 1)) / cols,(area.height - gap * (rows - 1)) / rows * ratio)
+    if (width > best.width) best = { cols, rows, width }
+  }
+  const { cols, rows, width } = best
+  const height = width / ratio
+  const from = (start,room,size,number) => start + (room - size * number - gap * (number - 1)) / 2
+  return Array.from({ length:count },(_,i) => {
+    const row = Math.floor(i / cols)
+    const x = from(area.x,area.width,width,Math.min(cols,count - row * cols)) + i % cols * (width + gap)
+    return { ...rect(x,from(area.y,area.height,height,rows) + row * (height + gap),width,height), row }
+  })
+}
+
+// 지도. 시작 대상은 판 화면의 조각함처럼 아래(가로 화면은 오른쪽)에 있고, 장소는 거기서 가까운 쪽부터 길을 따라 이어진다.
+//   places   걸음 차례의 장소
+//   door     시작 대상의 자리. 완료 뒤에는 하나 더와 그만이 여기에 놓인다
+//   rabbit, feet  시작 대상에 선 토끼의 높이와 발의 가로 자리
+//   stop     완료 화면의 그만하기. 지도에서는 비어 있다
+//   corner   보호자 화면으로 들어갈 자리. 오른쪽 위이며 아무것도 겹치지 않는다
+export const PLACE_RATIO = 1.2
+export function mapLayout(view,count) {
+  const { wide, left, right, bottom, start, stop, hint } = frameOf(view)
+  const share = (room,most) => Math.min(most,Math.max(150,room * 0.3))
+  const side = wide ? share(right - left,320) : share(bottom - start,300)
+  const door = wide ? rect(right - side,start,side,bottom - start) : rect(left,bottom - side,right - left,side)
+  const area = wide ? rect(left,start,door.x - GAP * 2 - left,bottom - start) : rect(left,start,right - left,door.y - GAP * 2 - start)
+  const places = tile(area,count,{ gap:GAP + 4, ratio:PLACE_RATIO, max:340 }).map(({ x, y, width, height, row }) => rect(
+    (row % 2 === 0) === wide ? area.x * 2 + area.width - x - width : x,area.y * 2 + area.height - y - height,width,height))
+  // 시작 대상은 토끼와 버튼(폭 128)을 나란히, 가로 화면에서는 위아래로 놓은 것이다. 토끼 그림의 폭은 높이의 0.77배다.
+  const rabbit = Math.min(230,wide ? door.height - 130 : door.height)
+  const feet = door.x + door.width / 2 - (wide ? 0 : (128 + 18) / 2)
+  return { width:view.width, height:view.height, wide, places, door, rabbit, feet, stop, corner:hint, lots:screenLayout(view).lots }
+}
+
+// 장소 안. 원판마다 자리 하나다. 자리가 많으면 쪽을 나누지 않고 조금씩 작게 그려 한 화면에 둔다.
+export function placeLayout(view,count) {
+  const { left, right, bottom, start, stop, hint } = frameOf(view)
+  const width = hint.width * 1.5
+  return {
+    width:view.width, height:view.height, stop, shore:start - GAP / 2, foot:bottom + EDGE / 2,
+    // 빈 장소에서 토끼가 서는 섬의 가운데 높이
+    isle:Math.min((start + bottom) / 2 + 100,bottom - 50),
+    sign:rect((view.width - width) / 2,hint.y,width,hint.height),
+    seats:tile(rect(left,start + GAP,right - left,bottom - start - GAP),count,{ gap:GAP + 4, max:260 })
+  }
 }

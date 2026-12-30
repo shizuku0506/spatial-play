@@ -3,10 +3,11 @@
 import { IDLE_NUDGE_SECONDS } from '../core/config.js'
 import { hasCell } from '../core/grid.js'
 import { openingDemo, play as handle, restartsIdle } from '../core/help.js'
-import { boardOfPlay, record, replaysDemo, stop } from '../core/progress.js'
+import { boardOfPlay, record, replaysDemo } from '../core/progress.js'
 import { createState, occupancy } from '../core/rules.js'
 import { goIcon, handArt, HAND_TIP, hintIcon, homeIcon, lotsArt, turnIcon } from './art.js'
 import { applyStep } from './demo.js'
+import { leavePlay } from './flow.js'
 import { middleOf, playLayout } from './layout.js'
 import { accepts, createPlayer } from './player.js'
 import { frameArt, hatchArt, outlinePath, sheetSpan, UNIT } from './shapes.js'
@@ -280,10 +281,7 @@ export function mount(root,app) {
     if (demo) runDemo()
     else restIdle()
   }
-  function leave() {
-    app.set(stop(app.collection,app.state))
-    app.go('wrap')
-  }
+  const leave = () => leavePlay(app)
 
   function grab(hit,element,from) {
     const state = game()

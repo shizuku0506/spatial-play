@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launch, serve } from './driver.js'
-import { boardState, busy, cell, center, closePages, game, gameWhen, heldIs, middleOf, openBoard, rest, saved, slot, solveByTap } from './scenes.js'
+import { boardState, busy, button, cell, center, closePages, game, gameWhen, heldIs, middleOf, openBoard, rest, saved, slot, solveByTap } from './scenes.js'
 
 let server, browser
 test.before(async () => { server = await serve(); browser = await launch() })
@@ -212,6 +212,7 @@ test('다음 판에는 앞 판의 도움이 남지 않는다', async () => {
   await rest(page)
   assert.ok(await shown(page,'.frame'))
   await solveByTap(page)
+  await button(page,'.choose')
   await page.tap('.choose .more')
   const state = await gameWhen(page,({ done }) => !done,'하나 더')
   assert.deepEqual([state.help.cue,state.help.extra,state.help.stage],[null,'none',{}])

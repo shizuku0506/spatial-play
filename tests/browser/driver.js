@@ -196,6 +196,12 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
       const { data } = await send('Page.captureScreenshot',{ format:'png' })
       writeFileSync(path,Buffer.from(data,'base64'))
     },
+    async key(name) {
+      const code = { Tab:9, Enter:13, ' ':32 }[name], text = { Enter:'\r', ' ':' ' }[name]
+      const key = { key:name, code:name === ' ' ? 'Space' : name, windowsVirtualKeyCode:code }
+      await send('Input.dispatchKeyEvent',{ type:'keyDown', ...key, text })
+      await send('Input.dispatchKeyEvent',{ type:'keyUp', ...key })
+    },
     front:() => send('Page.bringToFront'),
     async close() {
       await link.send('Target.closeTarget',{ targetId })

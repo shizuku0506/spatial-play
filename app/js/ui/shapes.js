@@ -1,4 +1,5 @@
 // 조각과 윤곽의 그림. 칸 하나를 100으로 보는 SVG 글자를 만든다. 색은 app.css의 변수를 쓴다.
+import { BOARD_MAX } from '../core/config.js'
 import { shapeCells } from '../core/grid.js'
 import { span } from './layout.js'
 
@@ -67,22 +68,40 @@ function grain(w,h) {
   return `<path d="${lines.join('')}"/>${knots}`
 }
 
-// 조각 하나의 그림. 돌리지 않은 방향이며 화면이 돌린다. kind는 'wood'(움직일 수 있는 나무) | 'stone'(고정된 돌)이다.
-export function pieceArt(shape,kind = 'wood') {
+// 조각 하나의 속 그림. 돌리지 않은 방향이다. plain이면 나뭇결을 빼고 테두리만 굵게 그린다. 아주 작게 보일 때 쓴다.
+function pieceBody(shape,kind,plain = false) {
   const cells = shapeCells(shape,0)
   const [w,h] = span(cells)
   const id = `piece-${++serial}`
   const body = outlinePath(cells,{ inset:3, radius:17 })
+  if (plain) return `<path class="${kind}" d="${body}"/><path class="edge" d="${body}"/>`
   const detail = kind === 'wood'
     ? `<g class="grain">${grain(w,h)}</g>`
     : `<g class="speck">${cells.map(([x,y]) => {
         const [a,b] = [x * UNIT,y * UNIT]
         return `<path d="M${a + 18} ${b + 34}l16-9M${a + 62} ${b + 26}l20 7M${a + 26} ${b + 76}l19 5M${a + 68} ${b + 66}l13-11"/><circle cx="${a + 50}" cy="${b + 50}" r="4"/>`
       }).join('')}</g>`
-  return sheet(cells,`<clipPath id="${id}"><path d="${body}"/></clipPath>
+  return `<clipPath id="${id}"><path d="${body}"/></clipPath>
     <path class="halo" d="${body}"/><path class="${kind}" d="${body}"/>
     <g clip-path="url(#${id})">${detail}<path class="shine" d="${outlinePath(cells,{ inset:10, radius:11 })}"/></g>
-    <path class="edge" d="${body}"/>`)
+    <path class="edge" d="${body}"/>`
+}
+
+// 조각 하나의 그림. 화면이 돌린다. kind는 'wood'(움직일 수 있는 나무) | 'stone'(고정된 돌)이다.
+export const pieceArt = (shape,kind = 'wood') => sheet(shapeCells(shape,0),pieceBody(shape,kind))
+
+// 완성한 모양의 그림. board는 works.js의 boardOfWork가 만든 것이다. 폭과 높이가 네 칸인 네모(WORK_BOX)의 가운데에 그려
+// 어디서나 같은 크기로 견줄 수 있다. plain은 pieceBody와 같다.
+export const WORK_BOX = BOARD_MAX * UNIT
+export function workArt({ cells, pieces, fixed },plain = false) {
+  const [left,top] = span(cells).map(count => (BOARD_MAX - count) / 2)
+  const draw = (list,kind) => list.map(({ shape, turn, at }) => {
+    const [w,h] = span(shapeCells(shape,0))
+    const [tw,th] = turn % 2 ? [h,w] : [w,h]
+    const middle = [left + at[0] + tw / 2,top + at[1] + th / 2].map(value => value * UNIT)
+    return `<g class="${kind}-piece" transform="translate(${middle}) rotate(${turn * 90}) translate(${-w * UNIT / 2} ${-h * UNIT / 2})">${pieceBody(shape,kind,plain)}</g>`
+  }).join('')
+  return draw(fixed,'stone') + draw(pieces,'wood')
 }
 
 // 견주기 단서의 빈 틀. 점선뿐이고 속은 비운다.

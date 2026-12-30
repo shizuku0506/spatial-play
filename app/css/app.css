@@ -100,7 +100,7 @@ button:focus-visible { outline:4px solid var(--ink); outline-offset:3px; box-sha
 .hint svg { width:72% }
 .stop { z-index:5; border-radius:18px }
 .stop svg { width:74% }
-.turn.pressed, .hint.pressed, .stop.pressed, .big-button.pressed, .start.pressed { translate:0 3px }
+.turn.pressed, .hint.pressed, .stop.pressed, .big-button.pressed { translate:0 3px }
 .turn.pressed, .hint.pressed, .stop.pressed, .big-button.pressed { box-shadow:0 1px 0 var(--ink) }
 .cell.pressed { background:rgba(255,253,244,.4); border-radius:14px }
 .icon-fill { fill:#fbf2de; stroke:var(--ink); stroke-width:4.5; stroke-linejoin:round }
@@ -127,7 +127,7 @@ button:focus-visible { outline:4px solid var(--ink); outline-offset:3px; box-sha
 @media (min-width:600px) and (min-height:600px) {
   .big-button { width:176px; height:152px } .big-button svg { width:86px } .big-button.more svg { width:126px }
 }
-.choose { z-index:5; display:flex; align-items:center; justify-content:center; gap:28px }
+.choose { z-index:5; display:flex; flex-wrap:wrap; place-content:center; align-items:center; gap:28px }
 .ask { inset:0; z-index:9; display:grid; place-items:center; background:rgba(74,53,36,.38) }
 .ask-card { display:flex; gap:22px; padding:26px 22px 30px; border-radius:32px; background:var(--paper); border:4px solid var(--ink) }
 
@@ -147,21 +147,72 @@ button:focus-visible { outline:4px solid var(--ink); outline-offset:3px; box-sha
 .complete-screen .rabbit-box { z-index:5 }
 .complete-screen .gap-line, .complete-screen .gap-under { display:none }
 
-/* 지도와 마무리 자리 */
-.map-screen, .wrap-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px;
-  background:linear-gradient(var(--meadow) 62%,var(--water) 62%) }
-.map-screen > *, .wrap-screen > * { position:relative }
-.start { display:grid; justify-items:center; gap:18px }
-.start svg { display:block } .start-rabbit svg { width:min(38vw,24vh) }
-.start-go { width:128px; height:112px; border-radius:28px; background:#d5ebdc } .start-go svg { width:62px }
-.rest svg { width:min(38vw,24vh) }
+/* 지도 */
+.village { inset:0 } .land { position:absolute; inset:0; width:100%; height:100% }
+.road { fill:none; stroke:var(--sand); stroke-width:20; stroke-linecap:round; stroke-linejoin:round }
+.bush { fill:#a9c97c; stroke:var(--meadow-deep); stroke-width:3.5; stroke-linejoin:round }
+.place { position:absolute; border-radius:24px }
+.place > svg { width:100%; height:100% }
+.pond { fill:var(--water); stroke:var(--sand); stroke-width:9 }
+.mini .edge { stroke-width:22 }
+.place.pressed > svg, .work.pressed > svg { translate:0 3px }
+/* 아직인 장소. 잠금 표시 없이 옅은 밑그림으로만 둔다. */
+.not-yet .pond { fill:none; stroke:#a5bf7f; stroke-width:4; stroke-dasharray:11 10; stroke-linecap:round }
+.not-yet .landmark * { fill:#c3d79d; stroke:#a5bf7f }
+.landmark { stroke:var(--ink); stroke-width:4; stroke-linejoin:round; stroke-linecap:round }
+.trunk, .door { fill:var(--wood) } .crown { fill:#a3c675 } .fruit { fill:#ec9a4c; stroke-width:3 }
+.wall { fill:#fbf2de } .roof { fill:#d99a6c } .sail { fill:#fffaf0; stroke-width:3 } .spar, .post { fill:none; stroke-width:5 } .hub { fill:var(--wood) }
+.rock { fill:var(--stone) } .rock-line { fill:none; stroke-width:2.5; opacity:.6 } .pail { fill:var(--wood); stroke-width:3 }
+.stripe { fill:#5a948f } .lamp { fill:#ffd45c } .cap { fill:#e9a45f } .dot { fill:#fffaf0; stroke:none }
+.start { display:flex; align-items:center; justify-content:center; gap:18px }
+.start.wide { flex-direction:column; gap:10px }
+.start-rabbit svg { height:var(--size); width:calc(var(--size) * .77) }
+.start-go { flex:none; width:128px; height:112px; border-radius:28px; background:#d5ebdc } .start-go svg { width:62px }
+.start.pressed .start-go { box-shadow:0 1px 0 var(--ink) }
+.flying { z-index:7; transform-origin:0 0; filter:drop-shadow(0 6px 4px rgba(74,53,36,.35)) }
+.complete-screen .village { z-index:6 }
+.complete-screen .choose, .complete-screen .top-lots, .complete-screen .stop { z-index:8 }
+
+/* 판 수 고르기 */
+.greet { display:flex; align-items:flex-end; justify-content:center; gap:4%; pointer-events:none }
+.greet-rabbit { height:66% } .greet-rabbit svg { height:100% } .timber { width:36% }
+.counts { display:flex; align-items:center; justify-content:center; gap:14px }
+.count { flex:1; max-width:170px; height:min(100% - 24px,250px); display:flex; flex-direction:column-reverse; align-items:center; justify-content:center; gap:6px;
+  border:4px solid var(--ink); border-radius:28px; background:#fffaf0; box-shadow:0 4px 0 var(--ink) }
+.count .lot { width:auto; height:26%; max-width:78% }
+.count.usual { background:#d5ebdc; box-shadow:0 4px 0 var(--ink),0 0 0 9px var(--glow) }
+.count.pressed { translate:0 3px }
+
+/* 장소와 다시 보기 */
+.sign svg { width:100%; height:100% }
+.work { border-radius:26px; background:rgba(201,232,234,.62) }
+.work svg { width:100%; height:100% }
+.nobody { pointer-events:none } .nobody svg { width:100%; height:100% }
+.isle { fill:var(--meadow); stroke:var(--sand); stroke-width:12 }
+.look-screen .rabbit-box { z-index:5 }
+.look-screen .gap-line, .look-screen .gap-under { display:none }
+.stop .landmark, .big-button .landmark { width:78% }
+.redo-gap { fill:none; stroke:var(--stone-line); stroke-width:3.5; stroke-dasharray:7 6; stroke-linecap:round }
+.redo-way { fill:none; stroke:var(--ink); stroke-width:5; stroke-linecap:round; stroke-linejoin:round }
+
+/* 마무리 */
+.house { pointer-events:none } .house svg { width:100%; height:100%; stroke:var(--ink); stroke-width:4.5; stroke-linejoin:round; stroke-linecap:round }
+.chimney { fill:var(--stone) } .knob { fill:var(--ink) } .window { fill:#9db9bd } .window-bar { fill:none } .lit .window { fill:#ffd45c }
+.walker { left:0; top:0; z-index:2; pointer-events:none }
+.walker svg { height:var(--size); width:calc(var(--size) * .77); margin:calc(var(--size) * -.975) 0 0 calc(var(--size) * -.385) }
 
 /* 움직임. 단서가 나타날 때와 힌트 알림에만 쓰고 되풀이하지 않는다. */
 @keyframes appear { 0% { opacity:0 } 45% { opacity:1 } 70% { opacity:.45 } 100% { opacity:1 } }
 @keyframes tap-twice { 0% { opacity:0; transform:translateY(16px) } 30%,60%,100% { opacity:1; transform:none } 45%,75% { transform:translateY(9px) } }
 @keyframes nudge { 0%,100% { rotate:0deg } 20%,60% { rotate:-7deg } 40%,80% { rotate:7deg } }
+@keyframes land { 0% { scale:1.16 } 60% { scale:.96 } 100% { scale:1 } }
+.landed > svg { animation:land 420ms }
+.calm .landed { outline:6px solid var(--glow); outline-offset:-2px }
 .appear { animation:appear 900ms both }
-.hand.appear { animation:none } .hand.appear svg { animation:tap-twice 900ms both }
+.hand@keyframes land { 0% { scale:1.16 } 60% { scale:.96 } 100% { scale:1 } }
+.landed > svg { animation:land 420ms }
+.calm .landed { outline:6px solid var(--glow); outline-offset:-2px }
+.appear { animation:none } .hand.appear svg { animation:tap-twice 900ms both }
 .nudge { border-color:#b9741f; box-shadow:0 4px 0 #b9741f,0 0 0 7px var(--glow); animation:nudge 1100ms }
 .still .piece, .still .spin { transition:none }
 .calm *, .calm .appear, .calm .hand.appear svg { animation:none !important; transition:none !important }

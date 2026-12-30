@@ -42,16 +42,35 @@ export const goIcon = () => svg(64,64,'<path class="go" d="M21 12l27 20-27 20z"/
 export const moreIcon = () => svg(96,64,`<path class="water" d="M6 44q8-7 16 0t16 0 16 0 8-3"/>
   <rect class="plank" x="5" y="16" width="50" height="22" rx="6"/><path class="plank-line" d="M12 24h34M12 31h34"/><path class="go" d="M68 17l22 15-22 15z"/>`)
 
-// 남은 판 수 그림. 끝낸 판은 다리가 놓인 터, 남은 판은 점선뿐인 빈 터다. 다시 하기와 맛보기에서는 today가 null이라 그리지 않는다.
+// 다시 하기. 빈 자리로 내려가는 나무 조각이다.
+export const redoIcon = () => svg(96,64,`<rect class="redo-gap" x="20" y="38" width="56" height="21" rx="6"/>
+  <rect class="plank" x="20" y="4" width="56" height="21" rx="6"/><path class="plank-line" d="M28 11.500h38M28 17.500h38"/><path class="redo-way" d="M48 29v10M42 34.500l6 6 6-6"/>`)
+
+// 판 하나의 터. 다리가 놓였으면 끝낸 판이고 점선뿐이면 남은 판이다.
+export const lotArt = built => svg(56,48,built
+  ? `<rect class="lot-water" x="3" y="5" width="50" height="38" rx="11"/><rect class="plank" x="3" y="14" width="50" height="19" rx="5"/><path class="plank-line" d="M9 20.5h38M9 27h38"/>`
+  : '<rect class="lot-empty" x="4" y="6" width="48" height="36" rx="11"/>',built ? 'lot built' : 'lot')
+
+// 남은 판 수 그림. 다시 하기와 맛보기에서는 today가 null이라 그리지 않는다.
 export function lotsArt(today) {
   if (!today) return ''
   const done = today.chosen - today.left
-  const lot = built => svg(56,48,built
-    ? `<rect class="lot-water" x="3" y="5" width="50" height="38" rx="11"/><rect class="plank" x="3" y="14" width="50" height="19" rx="5"/><path class="plank-line" d="M9 20.5h38M9 27h38"/>`
-    : '<rect class="lot-empty" x="4" y="6" width="48" height="36" rx="11"/>',built ? 'lot built' : 'lot')
   return `<div class="lots" role="img" aria-label="오늘 ${today.chosen}판 가운데 ${done}판을 했어요">${
-    Array.from({ length:today.chosen },(_,i) => lot(i < done)).join('')}</div>`
+    Array.from({ length:today.chosen },(_,i) => lotArt(i < done)).join('')}</div>`
 }
+
+// 다리를 놓을 나무 더미.
+export const timberArt = () => svg(130,80,`<ellipse class="rabbit-shade" cx="65" cy="72" rx="60" ry="7"/>${
+  [[8,50],[69,50],[38,27]].map(([x,y]) => `<rect class="plank" x="${x}" y="${y}" width="54" height="21" rx="6"/><path class="plank-line" d="M${x + 7} ${y + 7}h38M${x + 7} ${y + 14}h38"/>`).join('')}`)
+
+// 토끼의 집. 바닥이 y 196이다. 창의 불은 app.css의 .lit이 켠다.
+export const houseArt = () => svg(200,200,`<ellipse class="rabbit-shade" cx="122" cy="195" rx="74" ry="7"/>
+  <path class="chimney" d="M150 74V40h18v52z"/><path class="wall" d="M64 104l57-50 57 50v84q0 7-7 7H71q-7 0-7-7z"/>
+  <path class="roof" d="M121 34q6 0 11 5l60 57q6 6 2 11t-11 3L121 62 59 110q-7 3-11-3t2-11l60-57q5-5 11-5z"/>
+  <path class="door" d="M82 195v-42q0-20 18-20t18 20v42z"/><circle class="knob" cx="110" cy="167" r="3"/>
+  <circle class="window" cx="146" cy="140" r="17"/><path class="window-bar" d="M146 123v34M129 140h34"/>`)
+
+export const bushArt = (x,y) => `<path class="bush" d="M${x - 26} ${y}q-9-14 6-19 3-15 18-13 15-4 19 11 16 3 10 21z"/>`
 
 export const carrotArt = () => svg(90,80,`<ellipse class="soil" cx="45" cy="66" rx="42" ry="12"/>${
   [[22,58],[46,62],[69,57]].map(([x,y]) => `<path class="leaf" d="M${x} ${y - 24}q-13-10-9-21 8 3 9 14 1-15 5-17 6 7 1 19 6-8 11-7-1 10-13 14z"/>

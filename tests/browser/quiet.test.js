@@ -1,7 +1,7 @@
 // A5(음성 제외). 소리, 재생 실패, 동작 줄이기, 키보드.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { launch, serve, until } from './driver.js'
+import { launch, serve, sleep, until } from './driver.js'
 import { boardState, busy, cell, closePages, game, gameWhen, heldIs, openBoard, rest, saved, slot, solveByTap } from './scenes.js'
 
 let server, browser
@@ -45,6 +45,9 @@ test('A5 소리를 만들지 못하거나 저장소가 막혀도 끝까지 할 �
   const blocked = await browser.page({ fresh:true, before:'Object.defineProperty(window,"localStorage",{ get() { throw new Error("막힘") } })' })
   await blocked.goto(server.url)
   await blocked.tap('.start')
+  await until(() => blocked.box('.count-screen'),'저장소 없이 판 수 고르기')
+  await sleep(400)
+  await blocked.tap('.count.usual')
   await until(() => blocked.box('.board-screen'),'저장소 없이 시작')
   assert.deepEqual(blocked.errors,[])
 })
@@ -85,15 +88,11 @@ test('A5 동작 줄이기에서는 멈춘 그림으로 바뀌고 건너는 장�
 
 test('키보드만으로 조각을 돌려 놓고 그만하기를 취소한다', async () => {
   const page = await open(boardState('a4',0),{ reducedMotion:true })
-  const key = async (name,code,text) => {
-    await page.send('Input.dispatchKeyEvent',{ type:'keyDown', key:name, code:name === ' ' ? 'Space' : name, windowsVirtualKeyCode:code, text })
-    await page.send('Input.dispatchKeyEvent',{ type:'keyUp', key:name, code:name === ' ' ? 'Space' : name, windowsVirtualKeyCode:code })
-  }
-  const enter = () => key('Enter',13,'\r')
+  const enter = () => page.key('Enter')
   const reach = async selector => {
     for (let i = 0; i < 20; i++) {
       if (await page.run(target => document.activeElement.matches(target),selector)) return
-      await key('Tab',9)
+      await page.key('Tab')
     }
     assert.fail(`${selector}에 초점이 가지 않음`)
   }
@@ -102,7 +101,7 @@ test('키보드만으로 조각을 돌려 놓고 그만하기를 취소한다', 
   await enter()
   await heldIs(page,0)
   await reach('.turn')
-  await key(' ',32,' ')
+  await page.key(' ')
   await gameWhen(page,({ turns }) => turns === 1,'돌리기')
 
   await reach('.stop')
@@ -110,7 +109,7 @@ test('키보드만으로 조각을 돌려 놓고 그만하기를 취소한다', 
   await until(() => page.box('.ask'),'그만할지 묻기')
   for (let i = 0; i < 4; i++) {
     assert.ok(await page.run(() => Boolean(document.activeElement.closest('.ask')) || document.activeElement === document.body),'묻는 동안 초점이 창 밖의 버튼으로 가지 않는다')
-    await key('Tab',9)
+    await page.key('Tab')
   }
   await reach('[data-hit="stay"]')
   await enter()

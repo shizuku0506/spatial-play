@@ -1,8 +1,8 @@
-// A1(지도와 장소 제외), A9의 여백. 화면에 그려진 실제 좌표를 잰다.
+// A1, A9의 여백. 화면에 그려진 실제 좌표를 잰다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launch, SCREENS, serve } from './driver.js'
-import { boardState, cell, closePage, game, gameWhen, heldIs, openBoard, rest, slot, solveByTap, tasterState } from './scenes.js'
+import { boardState, button, cell, closePage, FAST, game, gameWhen, heldIs, onto, openBoard, quit, rest, slot, solveByTap, tasterState, villageState } from './scenes.js'
 
 // 보이는 누름 대상과 그림의 네모. 조각은 테두리까지의 그림(edge)이다.
 const measure = page => page.run(() => {
@@ -102,4 +102,72 @@ test('A1 폰을 가로로 돌려도 판과 든 조각과 단서가 그대로이�
   assert.ok((await solveByTap(page)).applied)
   assert.equal(await page.box(cell(0,0)).then(Boolean),true)
   assert.deepEqual(page.errors,[])
+})
+
+test('A1 지도, 판 수 고르기, 장소, 다시 보기, 마무리가 모든 화면에 들어간다. 동작 줄이기에서는 움직이지 않는다', async t => {
+  const server = await serve()
+  t.after(server.close)
+  const browser = await launch()
+  t.after(browser.close)
+  // 화면이 많아 두 줄로 나눠 본다. 앞에 나온 화면만 접촉에 바로 답하므로 브라우저도 따로 띄운다.
+  const other = await launch()
+  t.after(other.close)
+  const look = page => page.run(() => {
+    const boxes = selector => [...document.querySelectorAll(selector)].filter(item => item.checkVisibility({ visibilityProperty:true }))
+      .map(item => { const { x, y, width, height } = item.getBoundingClientRect(); return { x, y, width, height } })
+    const root = document.scrollingElement
+    return {
+      play:boxes('.start, .place, .count, .work, .big-button'), stop:boxes('.stop'), moving:document.getAnimations().length,
+      unnamed:[...document.querySelectorAll('button')].filter(item => !item.getAttribute('aria-label')).length,
+      scroll:[root.scrollWidth - innerWidth,root.scrollHeight - innerHeight,scrollX,scrollY]
+    }
+  })
+  const visit = async (browser,[name,screen]) => {
+    const { width, height, safe:{ left = 0, right = 0, top = 0, bottom = 0 } = {} } = screen
+    const check = async (page,note,count) => {
+      const seen = await look(page)
+      assert.deepEqual([seen.scroll,seen.moving,seen.unnamed],[[0,0,0,0],0,0],`${name} ${note}`)
+      assert.equal(seen.play.length,count,`${name} ${note} 누름 대상 수`)
+      for (const box of seen.play) assert.ok(box.width >= 72 && box.height >= 72,`${name} ${note} 크기 ${JSON.stringify(box)}`)
+      for (const box of seen.stop) assert.ok(box.width >= 44 && box.height >= 44)
+      const all = [...seen.play,...seen.stop]
+      for (const box of all) assert.ok(box.x >= Math.max(24,left) - 0.5 && box.x + box.width <= width - Math.max(24,right) + 0.5 &&
+        box.y >= top && box.y + box.height <= height - bottom - 24 + 0.5,`${name} ${note} 여백 ${JSON.stringify(box)}`)
+      all.forEach((a,i) => all.slice(i + 1).forEach(b => assert.ok(apart(a,b),`${name} ${note} 겹침`)))
+      return seen
+    }
+    const page = await openBoard(browser,server.url,villageState('b1',() => true),{ screen, reducedMotion:true, before:FAST })
+    const map = await check(page,'지도',6)
+    // 보호자 화면으로 들어갈 오른쪽 위는 비어 있다.
+    const corner = { x:width - Math.max(24,right) - 76, y:top + 10, width:76, height:76 }
+    assert.ok(map.play.every(box => apart(box,corner)),`${name} 보호자 자리`)
+    await page.tap('.start')
+    await onto(page,'count')
+    await check(page,'판 수 고르기',3)
+    await page.tap('.stop')
+    await onto(page,'map')
+    await page.tap('.place[data-step="a3"]')
+    await onto(page,'place')
+    await check(page,'가득 찬 장소',8)
+    await page.tap('.work[data-id="a3-d1"]')
+    await button(page,'.choose')
+    await check(page,'다시 보기',2)
+    await page.tap('[data-hit="redo"]')
+    await onto(page,'board')
+    await quit(page)
+    await button(page,'.wrap-screen .big-button')
+    await check(page,'마무리',1)
+    assert.deepEqual(page.errors,[])
+    await closePage(page)
+    const empty = await openBoard(browser,server.url,villageState(),{ screen, reducedMotion:true, before:FAST })
+    await check(empty,'처음 지도',6)
+    await empty.tap('.place[data-step="a1"]')
+    await onto(empty,'place')
+    await check(empty,'빈 장소',0)
+    assert.deepEqual(empty.errors,[])
+    await closePage(empty)
+  }
+  await Promise.all([browser,other].map(async (where,lane) => {
+    for (const item of Object.entries(SCREENS).filter((_,i) => i % 2 === lane)) await visit(where,item)
+  }))
 })

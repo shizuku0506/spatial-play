@@ -1,15 +1,18 @@
 // 화면들의 공통 셸. 상태와 설정을 들고, 화면을 갈아 끼우고, 누름과 화면 크기를 지금 화면에 넘긴다.
 //
-// 화면 하나는 mount(root, app) 함수다. root는 빈 요소이며 화면이 바뀌면 통째로 버려진다. 돌려주는 것은 다음과 같다.
+// 화면 하나는 mount(root, app, given) 함수다. given은 app.go의 둘째 값이며 저장하지 않는다. root는 빈 요소이며 화면이 바뀌면 통째로 버려진다. 돌려주는 것은 다음과 같다.
 //   layout()    화면 크기가 바뀌었을 때. 붙인 뒤 처음 한 번은 셸이 부르지 않으므로 mount가 스스로 그린다
 //   close()     떠날 때. 재생과 시계를 멈춘다. 없어도 된다
-//   back()      그만하기를 눌렀거나 뒤로 가기가 눌렸을 때 그 화면이 할 일. 없으면 아무 일도 없다
+//   back()      그만하기를 눌렀거나 뒤로 가기가 눌렸을 때 그 화면이 할 일. 지도에만 없다. 지도에서는 나가는 것을 막지 않는다
 //   accepts, tap, grab   누름. touch.js의 머리 주석에 있다
 // 화면은 상태를 직접 고치지 않고 progress.js가 돌려준 새 상태를 app.set에 넘긴다. 화면 이름은 저장하지 않는다.
 import { startPlay } from '../core/help.js'
 import { createStore } from '../core/store.js'
 import { createSound } from './sound.js'
 import { createTouch } from './touch.js'
+
+// 화면이나 버튼이 새로 나타난 직후 이만큼(ms)은 이어 누른 손으로 보고 그 누름을 받지 않는다.
+const SETTLE = 350
 
 export function createApp({ host, storage, collection, screens }) {
   const store = createStore(storage,collection)
@@ -18,6 +21,7 @@ export function createApp({ host, storage, collection, screens }) {
   let current = null
   let root = null
   let size = ''
+  let shownAt = -Infinity
 
   const app = {
     collection, store, settings:null, state:null,
@@ -39,8 +43,14 @@ export function createApp({ host, storage, collection, screens }) {
       const [top,right,bottom,left] = ['Top','Right','Bottom','Left'].map(side => parseFloat(style[`padding${side}`]) || 0)
       return { width:host.clientWidth, height:host.clientHeight, safe:{ top, right, bottom, left } }
     },
-    go(name) {
+    // 새로 나타난 것을 알아볼 시간이 지났는지. 지도, 판 수 고르기, 장소처럼 누르면 바로 넘어가는 곳에서 쓴다.
+    get settled() { return performance.now() - shownAt > SETTLE },
+    // 화면은 그대로인데 버튼이 새로 나타났을 때 부른다.
+    appeared() { shownAt = performance.now() },
+    go(name,given) {
       touch.cancel()
+      // 처음 여는 화면에는 이어 누르던 손이 없다.
+      if (current) app.appeared()
       current?.close?.()
       root?.remove()
       root = document.createElement('div')
@@ -50,7 +60,7 @@ export function createApp({ host, storage, collection, screens }) {
       host.append(root)
       applyCalm()
       size = JSON.stringify(app.view())
-      current = screens[name](root,app)
+      current = screens[name](root,app,given)
       if (!root.contains(document.activeElement)) root.focus({ preventScroll:true })
     },
     // 저장된 상태로 화면을 정한다. 처음 열 때와 저장된 내용을 다시 읽었을 때 쓴다.

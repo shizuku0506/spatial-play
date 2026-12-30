@@ -1,7 +1,7 @@
 // 풀밭과 강, 윤곽, 조각, 토끼를 그리는 무대. 판 화면과 완료 화면이 함께 써서 둘 사이에 그림이 바뀌지 않는다.
 // 놀이 규칙은 모르며 넘겨받은 배치를 그 자리에 그리기만 한다.
 import { centerOf, cellsAt, shapeCells } from '../core/grid.js'
-import { carrotArt, flowerArt, rabbitArt, tuftArt } from './art.js'
+import { bushArt, carrotArt, flowerArt, rabbitArt, tuftArt } from './art.js'
 import { crossing, middleOf, span } from './layout.js'
 import { gridArt, outlinePath, pieceArt, sheetSpan, UNIT } from './shapes.js'
 
@@ -47,6 +47,28 @@ function landscape({ scene, board, cell },down) {
     art:`<rect class="meadow" width="${scene.width}" height="${scene.height}"/>
       <path class="sand" d="M${near}M${far}"/><path class="river" d="M${near}L${far}Z"/>${waves}${grass.map(point => tuftArt(...flip(...point))).join('')}${flowers.map(point => flowerArt(...flip(...point))).join('')}`
   }
+}
+
+// 넓은 풀밭. 판 수 고르기와 마무리의 배경이다. 강은 ground보다 위쪽을 지난다. 그 아래에 토끼와 집이 선다.
+export function fieldArt({ width, height },ground = height * 0.8) {
+  const y = ground - Math.min(width,height) * 0.42
+  const band = (from,back) => back ? `L${width + 10} ${from - 14}C${width * 0.7} ${from + 22} ${width * 0.35} ${from - 30} -10 ${from}`
+    : `M-10 ${from}C${width * 0.35} ${from - 30} ${width * 0.7} ${from + 22} ${width + 10} ${from - 14}`
+  const deep = Math.min(width,height) * 0.13
+  const wave = (x,at) => `<path class="wave" d="M${x - 18} ${at}q9-7 18 0t18 0"/>`
+  return `<rect class="meadow" width="${width}" height="${height}"/><path class="river" d="${band(y - deep)}${band(y,true)}Z"/>
+    <path class="sand" d="${band(y - deep)}${band(y)}"/>${wave(width * 0.2,y - deep * 0.62)}${wave(width * 0.72,y - deep * 0.4)}${
+    bushArt(width * 0.9,ground - 4)}${tuftArt(width * 0.08,ground + 18)}${flowerArt(width * 0.88,ground + 26)}${tuftArt(width * 0.8,ground + 34)}`
+}
+
+// 장소의 연못. 위쪽 땅(shore까지)에 상징물이, 물 위에 만든 것들이 놓인다. empty는 비어 있는 자리이며 물결만 있다.
+// 모두 비었으면(all) 토끼가 기다릴 작은 섬을 가운데에 둔다.
+export function pondArt({ width, height, shore, foot, isle },empty,all) {
+  const edge = (y,back) => back ? `L${width + 10} ${y}Q${width * 0.6} ${y - 9} -10 ${y + 4}` : `M-10 ${y}Q${width * 0.4} ${y + 9} ${width + 10} ${y - 3}`
+  return `<rect class="meadow" width="${width}" height="${height}"/><path class="river" d="${edge(shore - 8)}${edge(foot,true)}Z"/>
+    <path class="sand" d="${edge(shore - 8)}M${width + 10} ${foot}Q${width * 0.6} ${foot - 9} -10 ${foot + 4}"/>${empty.map(({ x, y, width:w, height:h },i) =>
+      `<path class="wave" d="M${x + w * (i % 2 ? 0.55 : 0.4) - 18} ${y + h * (i % 3 ? 0.42 : 0.6)}q9-7 18 0t18 0"/>`).join('')}${all ? `<ellipse class="isle" cx="${width / 2}" cy="${isle}" rx="${Math.min(width * 0.36,230)}" ry="46"/>` : ''}${
+    tuftArt(width * 0.3,shore - 22)}${flowerArt(width * 0.74,shore - 26)}${tuftArt(width * 0.9,shore - 34)}`
 }
 
 export function createStage(host,board,order) {

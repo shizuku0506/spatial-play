@@ -6,8 +6,10 @@ import { openingDemo } from '../app/js/core/help.js'
 import { createState, isComplete } from '../app/js/core/rules.js'
 import { boardOf } from '../app/js/core/variants.js'
 import { applyStep } from '../app/js/ui/demo.js'
-import { crossing, EDGE, playLayout, TOUCH, trayNeeds } from '../app/js/ui/layout.js'
+import { crossing, EDGE, mapLayout, placeLayout, playLayout, tile, TOUCH, trayNeeds } from '../app/js/ui/layout.js'
 import { loopsOf, outlinePath } from '../app/js/ui/shapes.js'
+import { boardOfWork, seatsOf } from '../app/js/ui/works.js'
+import { newProgress } from '../app/js/core/progress.js'
 import { SCREENS } from './browser/driver.js'
 import { area } from './support.js'
 
@@ -81,4 +83,39 @@ test('걸음을 여는 시범의 그림이 완성으로 끝난다', () => {
     assert.ok(isComplete(board,shown),step)
     assert.equal(shown.held,null)
   }
+})
+
+test('장소와 작품은 수가 늘어도 한 화면에 겹치지 않고 누름 대상 크기를 지킨다', () => {
+  for (const [name,screen] of Object.entries(SCREENS)) {
+    const { left = 0, right = 0, bottom = 0 } = screen.safe ?? {}
+    const fits = (boxes,note) => boxes.forEach((box,i) => {
+      assert.ok(box.width >= TOUCH && box.height >= TOUCH,`${name} ${note} 크기`)
+      assert.ok(box.x >= Math.max(EDGE,left) - 0.01 && box.x + box.width <= screen.width - Math.max(EDGE,right) + 0.01 &&
+        box.y >= 0 && box.y + box.height <= screen.height - bottom - EDGE + 0.01,`${name} ${note} 여백`)
+      boxes.slice(i + 1).forEach(other => assert.ok(apart(box,other),`${name} ${note} 겹침`))
+    })
+    for (let count = 1; count <= 20; count++) {
+      const { seats, stop } = placeLayout(view(screen),count)
+      fits(seats,`작품 ${count}`)
+      assert.ok(seats.every(seat => apart(seat,stop)))
+    }
+    for (const count of [1,5,9]) {
+      const { places, door, corner, stop } = mapLayout(view(screen),count)
+      fits([...places,door],`장소 ${count}`)
+      assert.ok([...places,door].every(box => apart(box,corner) && apart(box,stop)),`${name} 위쪽 버튼 줄`)
+    }
+  }
+})
+
+test('늘어놓기는 가장 크게 놓이는 줄 수를 고르고 덜 찬 줄을 가운데에 둔다', () => {
+  assert.deepEqual(tile({ x:0, y:0, width:100, height:100 },3,{ gap:0 }).map(({ x, y, width }) => [x,y,width]),[[0,0,50],[50,0,50],[25,50,50]])
+})
+
+test('작품의 자리는 원판마다 정해져 있고 빠진 원판의 작품은 맨 뒤다', () => {
+  const work = { rev:1, variant:0, placed:[{ shape:'bar2', turn:1, at:[3,2] }], fixed:[{ shape:'one', turn:0, at:[2,3] }] }
+  const seats = works => seatsOf(COLLECTION,{ ...newProgress(), works },'a4')
+  assert.deepEqual(seats({ 'a4-s2':work, 'a4-s9':work, 'a5-s1':work }).map(seat => [seat.id,Boolean(seat.work)]),
+    [['a4-d1',false],['a4-g1',false],['a4-s1',false],['a4-s2',true],['a4-s3',false],['a4-s9',true]])
+  const { cells, pieces, fixed } = boardOfWork(work)
+  assert.deepEqual([cells,pieces[0].at,fixed[0].at],[[[1,0],[1,1],[0,1]],[1,0],[0,1]])
 })
