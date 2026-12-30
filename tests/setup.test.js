@@ -8,8 +8,8 @@ test('기획 문서 연결', () => {
       assert.ok(existsSync((path.startsWith('docs/')?'docs/':'')+link),link)
   }
 })
-test('초기 미리보기', () => {
-  assert.equal(read('preview/index.html'),read('index.html'))
-  assert.match(read('index.html'),/뚝딱뚝딱 건축가/)
+test('진입 파일은 app 폴더에 하나만 있다', () => {
+  assert.match(read('app/index.html'),/뚝딱뚝딱 건축가/)
+  for (const path of ['index.html','preview']) assert.ok(!existsSync(path),path)
 })
 test('기록 경로 분리 명시',()=>assert.match(read('docs/DATA.md'),/spatial-play\/v1\/batches\//))
