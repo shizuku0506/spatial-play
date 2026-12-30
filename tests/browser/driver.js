@@ -163,7 +163,8 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
       if (currentIndex > 0) await send('Page.navigateToHistoryEntry',{ entryId:entries[currentIndex - 1].id })
       return currentIndex > 0
     },
-    touch:(type,points = []) => send('Input.dispatchTouchEvent',{ type, touchPoints:points.map(([x,y],id) => ({ x, y, id })) }),
+    // 손가락이 여럿이면 셋째 값으로 번호를 적는다. 하나만 떼려면 touchEnd에 그 손가락만 넘긴다.
+    touch:(type,points = []) => send('Input.dispatchTouchEvent',{ type, touchPoints:points.map(([x,y,id = 0]) => ({ x, y, id })) }),
     async tapAt(x,y) {
       await page.touch('touchStart',[[x,y]])
       await page.touch('touchEnd')
@@ -176,7 +177,8 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
     // 보이는 요소의 네모. 없거나 숨겨져 있으면 null.
     box:selector => page.run(target => {
       const found = document.querySelector(target)
-      if (!found || !found.checkVisibility({ visibilityProperty:true })) return null
+      // 숨긴 SVG 묶음 안의 그림은 checkVisibility가 보인다고 답하므로 그려진 네모가 있는지도 본다.
+      if (!found?.checkVisibility({ visibilityProperty:true }) || !found.getClientRects().length) return null
       const { x, y, width, height } = found.getBoundingClientRect()
       return { x, y, width, height }
     },selector),
