@@ -6,6 +6,7 @@
 //   steps     걸음의 목록 [{ step, demo, guided, solo }]. 사다리 순서다.
 //             demo와 guided는 항목 하나, solo는 혼자 하는 판을 내는 순서대로 적은 항목의 목록이다
 //   tasters   맛보기 판의 항목 셋. 나1, 나2, 나3 순서다
+//   retired   뺀 원판 [{ id, rev }]. 없어도 된다. tally.js의 등록 목록이 쓰며 여기서는 보지 않는다
 // 항목 { id, variant, tray }
 //   id        원판 ID. 그 걸음, 그 종류의 원판이어야 한다
 //   variant   변형 번호 0~7. variants.js를 따른다

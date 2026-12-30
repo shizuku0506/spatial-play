@@ -1,4 +1,4 @@
-// 판 자료(명세 2·3·5·6장). 가 구간 다섯 걸음의 원판과 걸음별 목록, 나 구간 맛보기 판 셋, 등록 목록.
+// 판 자료(명세 2·3·5·6장). 가 구간 다섯 걸음의 원판과 걸음별 목록, 나 구간 맛보기 판 셋, 뺀 원판.
 // 형식은 core/rules.js와 core/check.js의 머리 주석에 있다. 고치면 `npm test`의 tests/puzzles.test.js가 걸러 준다.
 //
 // 읽는 법
@@ -6,7 +6,7 @@
 //   조각은 맞는 조각을 먼저 적는다(가1~가3). traits는 검사기가 계산한 값과 견주는 자료라 손으로 적는다.
 //   걸음 목록의 variant는 원판을 시계 방향으로 돌린 횟수(0~3)에 좌우로 뒤집었으면 4를 더한 것이다. 여기서는 0과 1만 쓴다.
 //   tray는 조각함의 왼쪽 자리부터 그 자리에 둘 조각의 차례다. 맞는 조각이 어느 자리에 놓이는지가 목록 조건의 대상이다.
-//   원판을 고치면 그 원판의 rev와 REGISTRY를 함께 올린다.
+//   원판을 고치면 그 원판의 rev를 올리고, 빼면 retired에 남긴다. ID는 다시 쓰지 않는다.
 const grid = (...rows) => rows.flatMap((row,y) => [...row].flatMap((mark,x) => mark === '#' ? [[x,y]] : []))
 const PLAIN = { lines:'solid', rotate:'none' }
 const TAP = { lines:'solid', rotate:'tap' }
@@ -259,14 +259,5 @@ const TASTERS = [
   { id:'b3-s1', variant:0, tray:[0,1] }
 ]
 
-export const COLLECTION = { puzzles:PUZZLES, steps:STEPS, tasters:TASTERS }
-
-// 등록 목록. 원판 ID마다 지금까지 쓴 개정 번호를 오름차순으로 적는다. 원판을 고치거나 빼도 지난 번호는 남긴다.
-export const REGISTRY = {
-  'a1-d1':[1], 'a1-g1':[1], 'a1-s1':[1], 'a1-s2':[1], 'a1-s3':[1], 'a1-s4':[1], 'a1-s5':[1],
-  'a2-d1':[1], 'a2-g1':[1], 'a2-s1':[1], 'a2-s2':[1], 'a2-s3':[1], 'a2-s4':[1], 'a2-s5':[1],
-  'a3-d1':[1], 'a3-g1':[1], 'a3-s1':[1], 'a3-s2':[1], 'a3-s3':[1], 'a3-s4':[1], 'a3-s5':[1], 'a3-s6':[1],
-  'a4-d1':[1], 'a4-g1':[1], 'a4-s1':[1], 'a4-s2':[1], 'a4-s3':[1],
-  'a5-d1':[1], 'a5-g1':[1], 'a5-s1':[1], 'a5-s2':[1], 'a5-s3':[1], 'a5-s4':[1],
-  'b1-s1':[1], 'b2-s1':[1], 'b3-s1':[1]
-}
+// retired는 뺀 원판이다. 지난 집계가 걸러지지 않게 빼기 전의 마지막 개정 번호를 { id, rev }로 남긴다(tally.js의 등록 목록).
+export const COLLECTION = { puzzles:PUZZLES, steps:STEPS, tasters:TASTERS, retired:[] }

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import { checkCollection } from '../app/js/core/check.js'
 import { LAYOUT_TARGET, LAYOUT_TARGET_DEFAULT } from '../app/js/core/config.js'
 import { traitsOf } from '../app/js/core/solve.js'
+import { registryOf } from '../app/js/core/tally.js'
 import { boardOf, layoutKey } from '../app/js/core/variants.js'
-import { COLLECTION, REGISTRY } from '../app/js/content/puzzles.js'
+import { COLLECTION } from '../app/js/content/puzzles.js'
 
 const STEPS = ['a1','a2','a3','a4','a5']
 const SOLO_COUNT = { a1:8, a2:8, a3:8, a4:6, a5:6 }
@@ -27,17 +28,12 @@ test('검사기가 이 자료에서 실제로 걸러 낸다', () => {
   assert.ok(checkCollection(wrong,{ steps:STEPS }).some(problem => problem.code === 'traits'))
 })
 
-test('등록 목록과 원판이 일치한다', () => {
+test('원판 ID가 겹치지 않고 모두 등록 목록에 있다', () => {
   const ids = COLLECTION.puzzles.map(puzzle => puzzle.id)
   assert.equal(new Set(ids).size,ids.length)
-  assert.deepEqual(Object.keys(REGISTRY).sort(),[...ids].sort())
-  for (const puzzle of COLLECTION.puzzles) {
-    const revs = REGISTRY[puzzle.id]
-    assert.ok(Array.isArray(revs) && revs.length > 0,puzzle.id)
-    assert.ok(revs.every((rev,i) => Number.isInteger(rev) && rev > 0 && (i === 0 || rev > revs[i - 1])),`${puzzle.id}: 개정 번호는 1 이상의 정수이고 오름차순이다`)
-    // 지금 쓰는 개정은 등록 목록의 마지막이다.
-    assert.equal(puzzle.rev,revs.at(-1),puzzle.id)
-  }
+  assert.deepEqual([...registryOf(COLLECTION)].sort(),COLLECTION.puzzles.map(({ id, rev }) => [id,rev]).sort())
+  // 뺀 원판의 ID를 다시 쓰면 다른 판의 집계가 섞인다.
+  for (const { id } of COLLECTION.retired) assert.ok(!ids.includes(id),id)
 })
 
 test('원판 ID가 구간, 걸음, 종류, 일련번호로 지어지고 개정 번호는 지금 모두 1이다', () => {
@@ -95,6 +91,6 @@ test('걸음마다 걸음 속성이 같은 서로 다른 배치가 둘 이상 �
 test('판 자료에 허용한 필드만 있고 경로와 사람 정보가 없다', () => {
   const FIELDS = ['cells','fixed','id','kind','lines','pieces','rev','rotate','step','traits']
   for (const puzzle of COLLECTION.puzzles) assert.deepEqual(Object.keys(puzzle).sort(),FIELDS,puzzle.id)
-  const text = JSON.stringify([COLLECTION,REGISTRY])
+  const text = JSON.stringify(COLLECTION)
   assert.doesNotMatch(text,/\/Users|\/home|[A-Za-z]:\\|@/)
 })
