@@ -37,6 +37,9 @@ export const homeIcon = () => svg(64,64,`<path class="icon-fill" d="M13 30v25h38
 export const hintIcon = () => svg(64,64,`<path class="bulb" d="M32 7c-12 0-20 9-20 20 0 8 5 12 8 17 1 2 1 4 2 5h20c1-1 1-3 2-5 3-5 8-9 8-17C52 16 44 7 32 7z"/>
   <path class="bulb-wire" d="M26 47l-3-15 5 3 4-4 4 4 5-3-3 15"/><path class="bulb-base" d="M24 52h16M27 58h10"/>`)
 export const turnIcon = () => svg(64,64,`<path class="turn-line" d="M50 37a18.5 18.5 0 1 1-7-19"/><path class="turn-head" d="M31 5l18 7-11 16z" transform="rotate(8 40 16)"/>`)
+// 보호자 화면으로 가는 단추의 톱니. 눈에 덜 띄게 선만 그린다.
+export const gearIcon = () => svg(64,64,`<g class="gear">${
+  Array.from({ length:8 },(_,i) => `<path class="gear-tooth" d="M32 7v8" transform="rotate(${i * 45} 32 32)"/>`).join('')}<circle cx="32" cy="32" r="13"/></g>`)
 export const goIcon = () => svg(64,64,'<path class="go" d="M21 12l27 20-27 20z"/>')
 // 하나 더. 나무다리 한 칸과 다음을 가리키는 화살표다.
 export const moreIcon = () => svg(96,64,`<path class="water" d="M6 44q8-7 16 0t16 0 16 0 8-3"/>

@@ -206,8 +206,10 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, context, r
       writeFileSync(path,Buffer.from(data,'base64'))
     },
     async key(name) {
-      const code = { Tab:9, Enter:13, ' ':32, PageDown:34, End:35, ArrowDown:40 }[name], text = { Enter:'\r', ' ':' ' }[name]
-      const key = { key:name, code:name === ' ' ? 'Space' : name, windowsVirtualKeyCode:code }
+      const digit = /^\d$/.test(name)
+      const code = { Tab:9, Enter:13, ' ':32, PageDown:34, End:35, ArrowDown:40 }[name] ?? (digit ? 48 + Number(name) : undefined)
+      const text = { Enter:'\r', ' ':' ' }[name] ?? (digit ? name : undefined)
+      const key = { key:name, code:name === ' ' ? 'Space' : digit ? `Digit${name}` : name, windowsVirtualKeyCode:code }
       await send('Input.dispatchKeyEvent',{ type:'keyDown', ...key, text })
       await send('Input.dispatchKeyEvent',{ type:'keyUp', ...key })
     },

@@ -3,6 +3,7 @@
 // 화면 하나는 mount(root, app, given) 함수다. given은 app.go의 둘째 값이며 저장하지 않는다. root는 빈 요소이며 화면이 바뀌면 통째로 버려진다. 돌려주는 것은 다음과 같다.
 //   layout()    화면 크기가 바뀌었을 때. 붙인 뒤 처음 한 번은 셸이 부르지 않으므로 mount가 스스로 그린다
 //   close()     떠날 때. 재생과 시계를 멈춘다. 없어도 된다
+//   reopen()    다른 탭이 설정을 바꿔 화면을 다시 열 때 [이름, 넘길 값]. 없으면 보던 화면을 같은 값으로 연다. 잠금을 풀고 들어온 화면이 다시 묻게 하려고 쓴다
 //   back()      그만하기를 눌렀거나 뒤로 가기가 눌렸을 때 그 화면이 할 일. 지도에만 없다. 지도에서는 나가는 것을 막지 않는다.
 //               back이 있는 화면에서만 guard.js가 뒤로 가기를 가로챈다
 //   accepts, tap, grab   누름. touch.js의 머리 주석에 있다
@@ -12,7 +13,7 @@
 // 그리고 누름과 뒤로 가기를 처리하기 직전마다 본다(app.follow). 바뀌었으면 저장된 것을 따르고 화면을 다시 연다. 옛 화면을 겨냥한 그 누름은 버린다.
 // 누름 없이 상태를 쓰는 곳(flow.js)은 쓰기 전에 app.follow를 스스로 부른다.
 import { startPlay } from '../core/help.js'
-import { createStore } from '../core/store.js'
+import { changeSettings, createStore } from '../core/store.js'
 import { blockBrowserActions, createBackGuard } from './guard.js'
 import { createSound } from './sound.js'
 import { createTouch } from './touch.js'
@@ -44,6 +45,14 @@ export function createApp({ host, storage, collection, screens }) {
       if (state === app.state) return
       app.state = state
       store.save(state)
+    },
+    // 보호자 화면에서 설정 하나를 바꾼다. 효과음과 동작 줄이기는 바로 적용되고 나머지는 다음에 시작하는 판부터 읽힌다.
+    update(change) {
+      const next = changeSettings(app.settings,change)
+      if (Object.keys(next).every(name => next[name] === app.settings[name])) return
+      app.settings = next
+      store.saveSettings(next)
+      applyCalm()
     },
     // 화면의 크기와 안전 영역(CSS px).
     view() {
@@ -88,7 +97,8 @@ export function createApp({ host, storage, collection, screens }) {
       if (next.reloaded) app.open(next)
       else if (next.settings !== app.settings) {
         app.settings = next.settings
-        app.go(shown.name,shown.given)
+        const [name,given] = current?.reopen?.() ?? [shown.name,shown.given]
+        app.go(name,given)
       } else return false
       return true
     },
