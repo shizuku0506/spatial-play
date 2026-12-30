@@ -73,7 +73,7 @@ export const cell = (x,y) => `[data-cell="${x},${y}"]`
 export const slot = piece => `.slot[data-piece="${piece}"]`
 export const center = ({ x, y, width, height }) => [x + width / 2,y + height / 2]
 
-// 판을 연 새 화면. 저장소는 화면마다 따로다. before는 앱보다 먼저 돌릴 글이다.
+// 판을 연 새 화면. 저장소는 화면마다 따로다. state가 null이면 저장소가 빈 채로 연다. before는 앱보다 먼저 돌릴 글이다.
 // 열어 둔 화면이 쌓이면 Chrome이 접촉에 답하지 않는 때가 있어, 새 화면을 앞으로 가져오고 검사마다 closePages로 닫는다.
 const pages = new Set()
 export const closePage = (page,options) => { pages.delete(page); return page.close(options) }
@@ -81,7 +81,7 @@ export async function closePages() {
   for (const page of [...pages]) await closePage(page)
 }
 export async function openBoard(browser,url,state,{ settings, before = '', ...options } = {}) {
-  const page = await browser.page({ fresh:true, before:`${before}\n${seed(state,settings)}`, ...options })
+  const page = await browser.page({ fresh:true, before:`${before}\n${state ? seed(state,settings) : ''}`, ...options })
   pages.add(page)
   await page.front()
   await page.goto(url)

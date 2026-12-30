@@ -33,6 +33,27 @@ function check(seen,name,note) {
   for (const box of seen.turn) for (const other of [...seen.tray,...seen.cells]) assert.ok(apart(box,other),`${note} 돌리기 표시가 가림`)
 }
 
+// 기다리는 토끼의 두 발이 닿는 곳 가운데 강물 위인 곳. 다리 없이 물 위에 서 있으면 건널 까닭이 사라진다.
+const wetFeet = page => page.run(() => {
+  const river = document.querySelector('.scene .river'), rabbit = document.querySelector('.rabbit-box')
+  const { m41:x, m42:y } = new DOMMatrix(getComputedStyle(rabbit).transform)
+  const size = parseFloat(rabbit.style.getPropertyValue('--size'))
+  return [-0.2,0,0.2].map(share => [x + share * size,y]).filter(([px,py]) => river.isPointInFill(new DOMPoint(px,py)))
+})
+
+test('판을 열었을 때 토끼는 건너기 전 땅에 서 있다', async t => {
+  const server = await serve()
+  t.after(server.close)
+  const browser = await launch()
+  t.after(browser.close)
+  for (const name of ['phone','phoneBrowser','tabletPortrait','tabletLandscape'])
+    for (const [step,which] of [['a1','demo'],['a1',2],['a2',0],['a3',3],['a3',6],['a5',2]]) {
+      const page = await openBoard(browser,server.url,boardState(step,which),{ screen:SCREENS[name], reducedMotion:true })
+      assert.deepEqual(await wetFeet(page),[],`${name} ${step} ${which}`)
+      await closePage(page)
+    }
+})
+
 test('A1 막대 셋과 빈 틀, 든 긴 막대와 돌리기 표시가 모든 화면에 겹치지 않고 들어간다', async t => {
   const server = await serve()
   t.after(server.close)

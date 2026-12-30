@@ -204,6 +204,9 @@ test('30초 동안 아무 일이 없으면 힌트 버튼만 알리고 단서는 
   await page.tap(cell(0,0))
   await busy(page,'return')
   assert.equal(await shown(page,'.hint.nudge'),false)
+  await gameWhen(page,() => page.run(() => document.querySelector('.hint').classList.contains('nudge')),'다시 알림')
+  await page.tap('.hint')
+  await gameWhen(page,() => page.run(() => !document.querySelector('.hint').classList.contains('nudge')),'힌트를 누르면 알림이 걷힘')
 })
 
 test('다음 판에는 앞 판의 도움이 남지 않는다', async () => {

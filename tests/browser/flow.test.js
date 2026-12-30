@@ -1,6 +1,9 @@
 // A4. 한 번 놀이의 흐름, 완료와 마무리, 다시 보기와 다시 하기. 걸음과 집계의 규칙은 tests/progress.test.js가 보고, 여기서는 화면의 차례를 본다. 지도와 장소의 배치는 fit.test.js가 본다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { COLLECTION } from '../../app/js/content/puzzles.js'
+import { boardOfPlay } from '../../app/js/core/progress.js'
+import { nextMoves } from '../../app/js/core/solve.js'
 import { launch, SCREENS, serve, sleep, until } from './driver.js'
 import { boardState, busy, button, cell, closePages, FAST, game, heldIs, middleOf, onto, openBoard, quit, rest, saved, slot, solveByTap, tasterState, villageState } from './scenes.js'
 
@@ -62,6 +65,59 @@ test('A4 판 수를 골라 끝까지 하면 고르는 화면 없이 마무리 �
   assert.deepEqual(await page.run(() => [...document.querySelectorAll('.mini')].map(item => item.dataset.work)),['a1-d1','a1-g1'])
   assert.deepEqual(await saved(page),end)
   assert.deepEqual(page.errors,[])
+})
+
+test('처음 연 앱에서 시범, 함께, 혼자 하는 판을 지나고, 혼자 하는 두 판에서 도움이 나오면 받침 판이 나온다', async () => {
+  const page = await open(null)
+  const seen = []
+  const next = async () => {
+    await onto(page,'board')
+    await rest(page)
+    const { play } = await saved(page)
+    seen.push([play.id,play.mode,Boolean(play.game.help.cue?.frame)])
+    return play
+  }
+  // 맞지 않는 조각을 네 번 놓는다. 둘째부터 빈 틀, 맞는 조각, 시범이 하나씩 나오고 조각은 든 채로 남는다.
+  const stumble = async play => {
+    const { board } = boardOfPlay(COLLECTION,play)
+    const wrong = board.pieces.findIndex((_,i) => !nextMoves(board,play.game).some(({ piece }) => piece === i))
+    await page.tap(slot(wrong))
+    await heldIs(page,wrong)
+    for (const [i,kind] of [null,'cue','cue','demo'].entries()) {
+      await rest(page)
+      await page.tap(cell(...board.cells[0]))
+      if (kind) await busy(page,kind)
+      const { rejects, help, held, pieces } = await game(page)
+      assert.deepEqual([rejects,help.extra,held,pieces.some(({ at }) => at)],[i + 1,kind ?? 'none',wrong,false])
+    }
+  }
+  const finish = async () => { await solveByTap(page); await onto(page,'complete') }
+  const start = async () => {
+    await onto(page,'map')
+    await page.tap('.start')
+    await onto(page,'count')
+    await page.tap('.count.usual')
+  }
+  const more = async () => { await button(page,'.choose'); await page.tap('.more') }
+
+  await start()
+  await next()
+  await finish()
+  await more()
+  await next()
+  await finish()
+  await more()
+  await stumble(await next())
+  await finish()
+  await wrapUp(page,'map')
+  await start()
+  await stumble(await next())
+  await finish()
+  await more()
+  await next()
+  assert.deepEqual(seen,[['a1-d1','demo',false],['a1-g1','cued',true],['a1-s1','plain',false],['a1-s2','plain',false],['a1-s1','cued',true]])
+  assert.deepEqual(page.errors,[])
+  assert.ok(page.requests.every(url => url.startsWith(server.url)),page.requests.join('\n'))
 })
 
 test('A4 그만하기를 취소하면 배치가 남고, 확정하면 그만둔 판 하나로 마무리 뒤 지도로 간다', async () => {

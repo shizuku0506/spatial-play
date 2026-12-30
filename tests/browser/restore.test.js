@@ -328,3 +328,24 @@ test('A6 다른 화면이 진행하거나 기록을 지웠으면 옛 화면은 �
   assert.deepEqual([...old.errors,...other.errors],[])
   await closePage(other,{ keep:true })
 })
+
+test('마지막 조각을 놓은 직후 다른 화면이 설정을 바꿔도 완료 화면으로 넘어간다', async () => {
+  const page = await open(boardState('a1',0))
+  await page.run(key => {
+    // 완료로 넘어가기 전의 짧은 사이에 다른 화면이 설정만 바꾼 것처럼 쓴다.
+    const timer = setInterval(() => {
+      if (document.querySelector('.screen').dataset.busy !== 'finish') return
+      clearInterval(timer)
+      localStorage.setItem(key,JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), sound:false }))
+      window.changed = Boolean(document.querySelector('.board-screen'))
+      dispatchEvent(new Event('storage'))
+    },5)
+  },SETTINGS_KEY)
+  await solveByTap(page)
+  await until(() => page.run(() => window.changed),'판 화면에서 설정이 바뀜')
+  await until(() => page.box('.complete-screen'),'완료 화면')
+  await button(page,'.choose')
+  const state = await saved(page)
+  assert.deepEqual([state.play.applied,finished(state)],[true,1])
+  assert.deepEqual(page.errors,[])
+})

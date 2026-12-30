@@ -17,17 +17,18 @@ function landscape({ scene, board, cell },down) {
   const end = down ? scene.width : scene.height
   const bend = cell * (down ? 1.25 : 0.95)
   const at = (u,v) => flip(u,v).map(value => Math.round(value * 10) / 10).join(' ')
-  const bank = (u,back) => {
-    const spots = [[u + bend,-10],[u + bend * 0.95,v0 - cell * 0.75],[u,v0 - 3],[u,v1 + 3],[u - bend * 0.95,v1 + cell * 0.75],[u - bend,end + 10]]
-    if (back) spots.reverse()
-    return spots.map(([x,v],i) => {
-      if (!i) return at(x,v)
-      const [px,pv] = spots[i - 1]
-      const half = (pv + v) / 2
-      return `C${at(px,half)} ${at(x,half)} ${at(x,v)}`
-    }).join('')
-  }
-  const near = bank(u0), far = bank(u1,true)
+  const curve = spots => spots.slice(1).map(([x,v],i) => {
+    const [px,pv] = spots[i]
+    const half = (pv + v) / 2
+    return `C${at(px,half)} ${at(x,half)} ${at(x,v)}`
+  }).join('')
+  const lower = u => [[u,v1 + 3],[u - bend * 0.95,v1 + cell * 0.75],[u - bend,end + 10]]
+  // 가까운 쪽 땅은 윤곽 바로 곁까지 내밀어 토끼가 물이 아니라 땅에서 기다리게 한다.
+  const lip = u0 + bend * 0.95, edge = v0 - 6, round = cell * 0.3
+  const near = `M${at(u0 + bend,-10)}C${at(u0 + bend,(v0 - cell) / 2)} ${at(lip,(v0 - cell) / 2)} ${at(lip,edge - round)}Q${at(lip,edge)} ${at(lip - round,edge)}` +
+    `L${at(u0 + round * 0.4,edge)}Q${at(u0,edge)} ${at(u0,edge + round * 0.4)}L${at(u0,v1 + 3)}${curve(lower(u0))}`
+  const farSpots = [...lower(u1).reverse(),[u1,v0 - 3],[u1 + bend * 0.95,v0 - cell * 0.75],[u1 + bend,-10]]
+  const far = `${at(...farSpots[0])}${curve(farSpots)}`
   const wait = [u0 + cell * (down ? 0.92 : 0.36),v0 - cell * (down ? 0.6 : 0.14)]
   const goal = [u1 - cell * (down ? 0.14 : 0.2),v1 + cell * (down ? 1 : 0.95)]
   // 물결은 강 가운데 줄을 따라 몇 개만 둔다.
@@ -45,7 +46,7 @@ function landscape({ scene, board, cell },down) {
   return {
     wait:flip(...wait), goal:flip(...goal),
     art:`<rect class="meadow" width="${scene.width}" height="${scene.height}"/>
-      <path class="sand" d="M${near}M${far}"/><path class="river" d="M${near}L${far}Z"/>${waves}${grass.map(point => tuftArt(...flip(...point))).join('')}${flowers.map(point => flowerArt(...flip(...point))).join('')}`
+      <path class="sand" d="${near}M${far}"/><path class="river" d="${near}L${far}Z"/>${waves}${grass.map(point => tuftArt(...flip(...point))).join('')}${flowers.map(point => flowerArt(...flip(...point))).join('')}`
   }
 }
 

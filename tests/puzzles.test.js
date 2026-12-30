@@ -1,4 +1,4 @@
-// 실제 판 자료의 검사(명세 2·3·5·6장, A2). 도움 계산을 전체 목록에 적용하는 검사는 M01-1d 뒤에 더한다.
+// 실제 판 자료의 검사(명세 2·3·5·6장, A2). 도움 계산을 전체 목록에 적용하는 검사는 tests/sweep에 있다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkCollection } from '../app/js/core/check.js'

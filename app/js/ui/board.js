@@ -348,6 +348,8 @@ export function mount(root,app) {
       player.stop()
       clearTimeout(idle)
     },
+    // 다 채운 뒤 완료로 넘어가는 사이에 다시 열리면 완료로 간다. 판을 다시 열면 넘어갈 재생이 없어 멈춘다.
+    reopen:() => [app.state.play.applied ? 'complete' : 'board'],
     // 그만하기와 뒤로 가기. 바로 나가지 않고 묻고, 묻는 중에는 취소와 같다. 다 채운 뒤에는 묻지 않고 그만을 고른 것으로 본다.
     back() {
       if (app.state.play.applied) return leave()
@@ -360,7 +362,11 @@ export function mount(root,app) {
     tap(hit,element,point) {
       if (hit === 'stop' || hit === 'stay') return app.back()
       if (hit === 'leave') return leave()
-      if (hit === 'hint') return act({ type:'hint' })
+      if (hit === 'hint') {
+        // 알림을 보고 눌렀으면 알림은 할 일을 다 했다.
+        hint.classList.remove('nudge')
+        return act({ type:'hint' })
+      }
       if (hit === 'turn') return act({ type:'turn' })
       if (hit === 'slot') return act({ type:'tray', piece:Number(element.dataset.piece) })
       const cell = element.dataset.cell.split(',').map(Number)

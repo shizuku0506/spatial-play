@@ -1,4 +1,4 @@
-// A9와 접촉 처리(A8 가운데 판 화면의 누름). 뒤로 가기, 새로고침 막기 같은 브라우저 동작은 M01-1i에서 본다.
+// A9와 접촉 처리(A8 가운데 판 화면의 누름). 뒤로 가기, 새로고침 막기 같은 브라우저 동작은 back.test.js가 본다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { COLLECTION } from '../../app/js/content/puzzles.js'

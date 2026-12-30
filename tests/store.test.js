@@ -1,5 +1,5 @@
 // 저장과 복원의 검사(기록 계약 2·4장, 인수 기준 A6의 저장 상황표와 한 흐름 예, A11의 기록 지우기와 설정).
-// 모의 저장소로 화면 없이 본다. 실제 브라우저의 쓰기는 M01-1i에서 본다.
+// 모의 저장소로 화면 없이 본다. 실제 브라우저의 쓰기는 tests/browser/restore.test.js가 본다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BOARDS_START, HELP_AT_CHOICES, HELP_AT_START, MOST_BOARDS, MOST_BOARDS_START } from '../app/js/core/config.js'

@@ -86,6 +86,56 @@ test('A5 동작 줄이기에서는 멈춘 그림으로 바뀌고 건너는 장�
   await until(() => device.run(() => document.querySelector('#app').classList.contains('calm')),'기기 설정을 바로 따름')
 })
 
+test('A5 동작 줄이기가 아니면 거절, 단서, 돌리기, 건넘, 옮겨 감이 실제로 움직인다', async () => {
+  const page = await open(boardState('a4',0))
+  // 꾸밈 규칙 한 줄이 깨지면 그 뒤가 앞 규칙 속에 묻히거나 버려진다. 적은 규칙이 모두 제 층에서 읽혔는지 센다.
+  const [written,readBack,nested] = await page.run(async () => {
+    const text = (await (await fetch('css/app.css')).text()).replace(/\/\*[^]*?\*\//g,'')
+    const count = rules => [...rules].reduce((sum,rule) => sum + 1 + (rule.cssRules ? count(rule.cssRules) : 0),0)
+    const inside = rules => [...rules].reduce((sum,rule) => sum + (rule instanceof CSSStyleRule ? rule.cssRules.length : rule.cssRules ? inside(rule.cssRules) : 0),0)
+    const { cssRules } = document.styleSheets[0]
+    return [text.split('{').length - 1,count(cssRules),inside(cssRules)]
+  })
+  assert.deepEqual([readBack,nested],[written,0])
+
+  // 움직이는 요소와 움직임의 이름. 이름이 없는 것은 자리나 방향이 미끄러지는 전환이고, script는 코드로 움직이는 것이다.
+  await page.run(() => {
+    window.moves = new Set()
+    const look = () => {
+      for (const { effect, animationName, transitionProperty, playState } of document.getAnimations()) {
+        const owner = ['spin','piece','hand','rabbit-box','flying','place'].find(name => effect.target.closest(`.${name}`))
+        if (playState === 'running') moves.add(`${owner} ${animationName ?? transitionProperty ?? 'script'}`)
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const moved = async what => { await until(() => page.run(name => moves.has(name),what),what); await page.run(() => moves.clear()) }
+  await page.tap(slot(0))
+  await heldIs(page,0)
+  await page.tap(cell(0,0))
+  await until(() => page.box('.hatch-edge'),'빗금')
+  await page.run(() => moves.clear())
+  // 빗금을 보인 뒤 조각함으로 미끄러져 돌아온다.
+  await moved('piece transform')
+  await rest(page)
+  await page.tap('.hint')
+  await moved('hand tap-twice')
+  await rest(page)
+  await page.tap('.turn')
+  await moved('spin transform')
+  await solveByTap(page)
+  await until(() => page.box('.complete-screen'),'완료 화면')
+  await moved('rabbit-box script')
+  await moved('flying script')
+  await moved('place land')
+  assert.deepEqual(page.errors,[])
+
+  const framed = await open(boardState('a2',3))
+  await framed.tap('.hint')
+  await until(() => framed.run(() => document.querySelector('.frame').getAnimations().some(({ animationName }) => animationName === 'appear')),'빈 틀이 나타남')
+})
+
 test('키보드만으로 조각을 돌려 놓고 그만하기를 취소한다', async () => {
   const page = await open(boardState('a4',0),{ reducedMotion:true })
   const enter = () => page.key('Enter')
