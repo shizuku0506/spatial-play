@@ -9,7 +9,7 @@
 //                 at이 있으면 그 자리에 놓인 채 시작하며 다시 집을 수 있다
 //   lines         칸선 'solid' | 'faint' | 'dots' | 'none'
 //   rotate        돌리기 'none'(표시 없음) | 'tap'(돌리기 표시를 누름)
-//   traits        걸음 속성. M01-1c에서 정한다
+//   traits        걸음 속성. 형식은 solve.js의 traitsOf에 있고 check.js가 계산한 값과 견준다
 // 조각은 pieces의 차례(0부터)로 가리킨다. 조각함에서의 순서는 판이 아니라 걸음 목록의 항목에 둔다.
 // 이 파일은 cells, fixed, pieces, rotate만 읽는다.
 //
