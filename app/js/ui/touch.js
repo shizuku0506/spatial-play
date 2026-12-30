@@ -5,10 +5,11 @@
 //   accepts(hit, element)          지금 받을 누름인지. 닿을 때와 뗄 때 모두 물어보며, 닿을 때 받지 않은 접촉은 떼도 버린다
 //   tap(hit, element, point)       누름. point는 닿은 곳(화면 좌표)이고 키보드로 눌렀으면 null이다
 //   grab(hit, element, point)      끌기를 시작할 수 있으면 { move(point), end(), cancel() }. 없으면 null
+// used()는 손을 뗀 때마다 부르고, stale()은 접촉을 받기 전에 불러 그 사이 화면이 다시 열렸으면(true) 그 접촉을 버린다.
 const DRAG_START = 14
 const TAP_SLIP = 40
 
-export function createTouch(host,{ target, used }) {
+export function createTouch(host,{ target, used, stale }) {
   const contacts = new Map()
   let drag = null
 
@@ -28,7 +29,7 @@ export function createTouch(host,{ target, used }) {
   }
 
   host.addEventListener('pointerdown',event => {
-    if (event.pointerType === 'mouse' && event.button) return
+    if (event.pointerType === 'mouse' && event.button || stale()) return
     const element = event.target.closest('[data-hit]')
     const screen = target()
     if (!element || !screen?.accepts(element.dataset.hit,element)) return
@@ -51,6 +52,8 @@ export function createTouch(host,{ target, used }) {
   })
   host.addEventListener('pointerup',event => {
     used()
+    // 화면이 다시 열렸으면 닿아 있던 것은 이미 모두 버려졌다.
+    stale()
     const contact = contacts.get(event.pointerId)
     if (!contact) return
     const { screen, element, from } = contact
@@ -73,6 +76,7 @@ export function createTouch(host,{ target, used }) {
   host.addEventListener('click',event => {
     if (event.detail) return
     used()
+    if (stale()) return
     const element = event.target.closest('[data-hit]')
     const screen = target()
     if (element && screen?.accepts(element.dataset.hit,element)) screen.tap(element.dataset.hit,element,null)

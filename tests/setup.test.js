@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 const read = path => readFileSync(path,'utf8')
 test('기획 문서 연결', () => {
   for (const path of ['README.md','AGENTS.md','CLAUDE.md','docs/PRD.md']) {
@@ -13,3 +13,28 @@ test('진입 파일은 app 폴더에 하나만 있다', () => {
   for (const path of ['index.html','preview']) assert.ok(!existsSync(path),path)
 })
 test('기록 경로 분리 명시',()=>assert.match(read('docs/DATA.md'),/spatial-play\/v1\/batches\//))
+test('앱 정보 파일과 진입 파일은 app 폴더의 파일만 가리키고, 아이콘에는 그림 말고 든 것이 없다', () => {
+  const html = read('app/index.html')
+  const manifest = JSON.parse(read('app/app.webmanifest'))
+  assert.match(html,/<link rel="manifest" href="app\.webmanifest">/)
+  assert.equal(manifest.display,'fullscreen')
+  const links = [manifest.id,manifest.start_url,manifest.scope,...manifest.icons.map(icon => icon.src),...[...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(([,link]) => link)]
+  for (const link of links) {
+    assert.doesNotMatch(link,/^[a-z]+:|^\/|\.\.|\\/i,link)
+    assert.ok(existsSync(`app/${link.replace(/^\.\//,'')}`),link)
+  }
+  const touch = html.match(/rel="apple-touch-icon" href="([^"]+)"/)[1]
+  for (const { src, sizes } of [...manifest.icons,{ src:touch, sizes:'180x180' }]) {
+    const file = readFileSync(`app/${src}`)
+    assert.equal(file.subarray(0,8).toString('latin1'),'\x89PNG\r\n\x1a\n',src)
+    const chunks = []
+    for (let at = 8; at < file.length; at += 12 + file.readUInt32BE(at)) chunks.push(file.subarray(at + 4,at + 8).toString('latin1'))
+    // 글자, 시각, 촬영 정보 같은 덧붙인 조각이 없다.
+    assert.deepEqual([...new Set(chunks)],['IHDR','IDAT','IEND'],src)
+    assert.equal(`${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`,sizes,src)
+  }
+})
+test('서비스 워커와 오프라인 캐시를 쓰지 않는다', () => {
+  for (const name of readdirSync('app',{ recursive:true }).filter(name => /\.(js|html|webmanifest)$/.test(name)))
+    assert.doesNotMatch(read(`app/${name}`),/serviceWorker|caches\.|sw\.js/,name)
+})

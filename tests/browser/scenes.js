@@ -76,10 +76,20 @@ export const center = ({ x, y, width, height }) => [x + width / 2,y + height / 2
 // 판을 연 새 화면. 저장소는 화면마다 따로다. before는 앱보다 먼저 돌릴 글이다.
 // 열어 둔 화면이 쌓이면 Chrome이 접촉에 답하지 않는 때가 있어, 새 화면을 앞으로 가져오고 검사마다 closePages로 닫는다.
 const pages = new Set()
-export const closePage = page => { pages.delete(page); return page.close() }
-export const closePages = () => Promise.all([...pages].map(closePage))
+export const closePage = (page,options) => { pages.delete(page); return page.close(options) }
+export async function closePages() {
+  for (const page of [...pages]) await closePage(page)
+}
 export async function openBoard(browser,url,state,{ settings, before = '', ...options } = {}) {
   const page = await browser.page({ fresh:true, before:`${before}\n${seed(state,settings)}`, ...options })
+  pages.add(page)
+  await page.front()
+  await page.goto(url)
+  return page
+}
+// 같은 저장소로 화면을 하나 더 연다. 닫았다 다시 여는 검사와 두 탭 검사에 쓴다. 먼저 닫는 화면은 closePage(page,{ keep:true })로 닫는다.
+export async function openAgain(browser,url,{ context },options) {
+  const page = await browser.page({ context, ...options })
   pages.add(page)
   await page.front()
   await page.goto(url)
@@ -98,11 +108,11 @@ export async function gameWhen(page,fits,what) {
 export const heldIs = (page,piece) => gameWhen(page,({ held }) => held === piece,`${piece} 들기`)
 export const middleOf = async (page,selector) => center(await until(() => page.box(selector),selector))
 
-// 칸과 조각을 눌러 지금 판을 끝낸다. 놓을 자리는 core의 풀이 탐색이 정하고 누르는 것은 실제 화면이다.
-export async function solveByTap(page) {
+// 칸과 조각을 눌러 지금 판을 끝낸다. 놓을 자리는 core의 풀이 탐색이 정하고 누르는 것은 실제 화면이다. placed를 넘기면 조각을 그만큼 놓았을 때 멈춘다.
+export async function solveByTap(page,placed = Infinity) {
   for (let guard = 0; guard < 30; guard++) {
     const { play:now } = await saved(page)
-    if (now.applied) return now
+    if (now.applied || now.game.pieces.filter(({ at, preset }) => at && !preset).length >= placed) return now
     await rest(page)
     const { board } = boardOfPlay(COLLECTION,now)
     const before = JSON.stringify(now.game)
@@ -111,6 +121,20 @@ export async function solveByTap(page) {
     await gameWhen(page,next => JSON.stringify(next) !== before,`${now.id} 누름`)
   }
   throw new Error('판을 끝내지 못함')
+}
+
+// 저장하지 못하는 화면에서 state의 판을 끝낸다. 저장된 상태를 읽을 수 없어 같은 입력을 core에도 넣어 가며 다음 누름을 정한다. 돌리지 않는 판에만 쓴다.
+export async function solveUnsaved(page,state) {
+  const { board } = boardOfPlay(COLLECTION,state.play)
+  let now = state.play.game
+  while (!now.done) {
+    await rest(page)
+    const input = nextInput(board,now)
+    await page.tap(input.type === 'tray' ? slot(input.piece) : cell(...input.point.map(Math.floor)))
+    now = play(board,now,input).state
+    await until(() => page.run((held,placed) => (document.querySelector('.slot[aria-pressed="true"]')?.dataset.piece ?? null) === held &&
+      document.querySelectorAll('.slot[hidden]').length === placed,now.held === null ? null : String(now.held),now.pieces.filter(({ at }) => at).length),'누름이 화면에 보이기')
+  }
 }
 
 // 장면의 시계만 줄이는 글. before에 넣는다. 차례와 입력 막기는 그대로다.

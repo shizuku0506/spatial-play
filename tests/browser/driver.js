@@ -89,6 +89,7 @@ function connect(address) {
 }
 
 // 격리된 브라우저. page()로 만든 화면은 같은 저장소를 나눠 쓰므로 두 탭 검사에 쓴다. 새 저장소가 필요하면 page({ fresh:true })다.
+// 새 저장소를 다른 화면과 나눠 쓰거나 닫았다 다시 열려면 page.context를 page({ context })로 넘기고, 먼저 닫는 화면은 close({ keep:true })로 닫는다.
 export async function launch() {
   if (!CHROME) throw new Error('Chrome을 찾지 못함. CHROME 환경 변수로 위치를 알려 준다')
   const profile = mkdtempSync(join(tmpdir(),'spatial-play-'))
@@ -114,8 +115,8 @@ export async function launch() {
   }
 }
 
-async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMotion = false, before } = {}) {
-  const browserContextId = fresh ? (await link.send('Target.createBrowserContext')).browserContextId : undefined
+async function openPage(link,{ screen = SCREENS.phone, fresh = false, context, reducedMotion = false, before } = {}) {
+  const browserContextId = context ?? (fresh ? (await link.send('Target.createBrowserContext')).browserContextId : undefined)
   const { targetId } = await link.send('Target.createTarget',{ url:'about:blank', browserContextId })
   const { sessionId } = await link.send('Target.attachToTarget',{ targetId, flatten:true })
   const send = (method,params) => link.send(method,params,sessionId)
@@ -134,7 +135,7 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
   if (before) await send('Page.addScriptToEvaluateOnNewDocument',{ source:before })
 
   const page = {
-    requests, errors, send,
+    requests, errors, send, context:browserContextId,
     async screen({ width, height, safe = {} }) {
       await send('Emulation.setDeviceMetricsOverride',{ width, height, deviceScaleFactor:2, mobile:true,
         screenOrientation:width > height ? { type:'landscapePrimary', angle:90 } : { type:'portraitPrimary', angle:0 } })
@@ -157,11 +158,19 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
     },
     goto:url => page.loading(() => send('Page.navigate',{ url })),
     reload:() => page.loading(() => send('Page.reload')),
-    // 기기의 뒤로 가기. 앱 안의 방문 기록이면 popstate가 일어난다.
-    async back() {
+    // 기기의 뒤로 가기와 앞으로 가기. 앱 안의 방문 기록이면 popstate가 일어난다. 갈 곳이 없으면 false다.
+    // 정해진 항목으로 바로 가므로, 조작 없이 쌓은 항목을 건너뛰는 브라우저의 뒤로 가기 버튼과는 다르다.
+    async back(steps = -1) {
       const { currentIndex, entries } = await send('Page.getNavigationHistory')
-      if (currentIndex > 0) await send('Page.navigateToHistoryEntry',{ entryId:entries[currentIndex - 1].id })
-      return currentIndex > 0
+      const to = entries[currentIndex + steps]
+      if (to) await send('Page.navigateToHistoryEntry',{ entryId:to.id })
+      return Boolean(to)
+    },
+    forward:() => page.back(1),
+    // 방문 기록에서 지금 항목의 앞과 뒤에 있는 항목 수.
+    async trail() {
+      const { currentIndex, entries } = await send('Page.getNavigationHistory')
+      return [currentIndex,entries.length - 1 - currentIndex]
     },
     // 손가락이 여럿이면 셋째 값으로 번호를 적는다. 하나만 떼려면 touchEnd에 그 손가락만 넘긴다.
     touch:(type,points = []) => send('Input.dispatchTouchEvent',{ type, touchPoints:points.map(([x,y,id = 0]) => ({ x, y, id })) }),
@@ -197,15 +206,16 @@ async function openPage(link,{ screen = SCREENS.phone, fresh = false, reducedMot
       writeFileSync(path,Buffer.from(data,'base64'))
     },
     async key(name) {
-      const code = { Tab:9, Enter:13, ' ':32 }[name], text = { Enter:'\r', ' ':' ' }[name]
+      const code = { Tab:9, Enter:13, ' ':32, PageDown:34, End:35, ArrowDown:40 }[name], text = { Enter:'\r', ' ':' ' }[name]
       const key = { key:name, code:name === ' ' ? 'Space' : name, windowsVirtualKeyCode:code }
       await send('Input.dispatchKeyEvent',{ type:'keyDown', ...key, text })
       await send('Input.dispatchKeyEvent',{ type:'keyUp', ...key })
     },
     front:() => send('Page.bringToFront'),
-    async close() {
-      await link.send('Target.closeTarget',{ targetId })
-      if (browserContextId) await link.send('Target.disposeBrowserContext',{ browserContextId })
+    async close({ keep = false } = {}) {
+      // 저장소를 나눠 쓰던 다른 화면이 저장소째 닫았으면 이미 닫혀 있다.
+      await link.send('Target.closeTarget',{ targetId }).catch(() => {})
+      if (browserContextId && !keep) await link.send('Target.disposeBrowserContext',{ browserContextId }).catch(() => {})
     }
   }
   await page.screen(screen)

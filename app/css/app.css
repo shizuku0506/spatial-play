@@ -9,7 +9,8 @@
 }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
 [hidden] { display:none !important }
-html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--meadow) }
+/* 화면이 움직이지 않는다. 당겨서 새로고침과 끝에서 튕기는 움직임, 밀기와 확대를 브라우저에 넘기지 않는다. */
+html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; touch-action:none; background:var(--meadow) }
 body { color:var(--ink); font:600 1rem/1.3 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif }
 #app, .screen { position:fixed; inset:0; overflow:hidden }
 /* 누르기만 쓰므로 밀기와 확대를 브라우저에 넘기지 않는다. */
@@ -209,10 +210,7 @@ button:focus-visible { outline:4px solid var(--ink); outline-offset:3px; box-sha
 .landed > svg { animation:land 420ms }
 .calm .landed { outline:6px solid var(--glow); outline-offset:-2px }
 .appear { animation:appear 900ms both }
-.hand@keyframes land { 0% { scale:1.16 } 60% { scale:.96 } 100% { scale:1 } }
-.landed > svg { animation:land 420ms }
-.calm .landed { outline:6px solid var(--glow); outline-offset:-2px }
-.appear { animation:none } .hand.appear svg { animation:tap-twice 900ms both }
+.hand.appear { animation:none } .hand.appear svg { animation:tap-twice 900ms both }
 .nudge { border-color:#b9741f; box-shadow:0 4px 0 #b9741f,0 0 0 7px var(--glow); animation:nudge 1100ms }
 .still .piece, .still .spin { transition:none }
 .calm *, .calm .appear, .calm .hand.appear svg { animation:none !important; transition:none !important }
