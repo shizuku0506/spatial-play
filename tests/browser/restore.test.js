@@ -252,6 +252,26 @@ test('A6 마지막 쓰기만 실패한 뒤 다시 열면 저장에 성공한 데
   assert.deepEqual(bad.errors,[])
   await bad.close()
 
+  // 단서가 없는 조각을 가리키거나 도움의 필드가 빠진 자료. 그 판만 비우고 작품은 남기며, 새 판에서 힌트와 그만하기가 된다.
+  const cued = boardState('a1',0,{ inputs:[{ type:'hint' }] })
+  for (const help of [{ ...cued.play.game.help, cue:{ type:'repick', piece:88, point:'repick', free:false } },(({ stage, ...rest }) => rest)(cued.play.game.help)]) {
+    const { works } = villageState('a2',['a1-s3']).progress
+    const hurt = await open({ ...cued, play:{ ...cued.play, game:{ ...cued.play.game, help } }, progress:{ ...cued.progress, works } })
+    await onto(hurt,'map')
+    assert.ok(await hurt.box('.mini[data-work="a1-s3"]'))
+    await hurt.tap('.start')
+    await onto(hurt,'count')
+    await hurt.tap('.count.usual')
+    await onto(hurt,'board')
+    await rest(hurt)
+    await hurt.tap('.hint')
+    await gameWhen(hurt,({ help:{ cue } }) => cue,'힌트')
+    await hurt.tap('.stop')
+    await until(() => hurt.box('.ask'),'그만하기')
+    assert.deepEqual(hurt.errors,[])
+    await closePage(hurt)
+  }
+
   // 개정 번호가 바뀐 판의 끝내지 못한 배치. 시작만 남고 지도가 열리며 작품과 지난 집계는 남는다.
   const old = boardState('a5',2,{ inputs:[{ type:'tray', piece:0 }] })
   const stale = await open({ ...old, play:{ ...old.play, rev:old.play.rev + 1 }, progress:{ ...old.progress, works:villageState('a2',['a1-s1']).progress.works } })
@@ -348,4 +368,42 @@ test('마지막 조각을 놓은 직후 다른 화면이 설정을 바꿔도 완
   const state = await saved(page)
   assert.deepEqual([state.play.applied,finished(state)],[true,1])
   assert.deepEqual(page.errors,[])
+})
+
+test('A6 시범은 시작될 때 본 것으로 센다. 거절된 조각이 돌아오는 동안 닫히면 시범이 나오지 않은 것이다', async () => {
+  const inputs = [{ type:'tray', piece:0 },...Array(2).fill({ type:'board', point:[0.5,0.5] })]
+  const state = boardState('a4',0,{ inputs })
+  assert.equal(state.play.game.help.extra,'cue')
+  // 돌아오는 중에 새로 읽는다. 앞서 나온 단서까지만 남고, 다음 도움에서 시범을 받는다.
+  const page = await open(state)
+  await rest(page)
+  await page.tap(cell(0,0))
+  await busy(page,'return')
+  const waiting = await game(page)
+  assert.deepEqual([waiting.rejects,waiting.help.extra],[3,'cue'])
+  await page.reload()
+  await onto(page,'board')
+  assert.deepEqual(await game(page),waiting)
+  await rest(page)
+  await page.tap('.hint')
+  await busy(page,'demo')
+  await gameWhen(page,({ help }) => help.extra === 'demo','시범을 본 것으로 셈')
+  await page.reload()
+  await onto(page,'board')
+  assert.equal((await game(page)).help.extra,'demo')
+  await solveByTap(page)
+  const end = await saved(page)
+  assert.deepEqual([sum(end,'started'),sum(end,'helpDemo'),sum(end,'helpCue')],[1,1,0])
+
+  // 시범 없이 스스로 끝내면 단서까지 본 것으로 센다.
+  const other = await open(state)
+  await rest(other)
+  await other.tap(cell(0,0))
+  await busy(other,'return')
+  await other.reload()
+  await onto(other,'board')
+  await solveByTap(other)
+  const cued = await saved(other)
+  assert.deepEqual([sum(cued,'helpDemo'),sum(cued,'helpCue')],[0,1])
+  assert.deepEqual([page.errors,other.errors],[[],[]])
 })

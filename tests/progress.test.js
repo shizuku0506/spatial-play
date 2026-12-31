@@ -227,7 +227,7 @@ test('본 순서의 판을 그만두면 그 차례에 같은 판을 같은 방�
   const before = run.here('a5')
   run.input((board,game) => tapTray(game,0)).input((board,game) => tapBoard(board,game,[0.5,0.5])).stop()
   // 걸음을 여는 두 수와 자리는 그대로고 보호자 표시를 위한 수는 하나 는다.
-  assert.deepEqual(run.here('a5'),{ ...before, quit:1, quits:1 })
+  assert.deepEqual(run.here('a5'),{ ...before, retry:before.spot, quit:1, quits:1 })
   run.session(1)
   assert.equal(run.name,'a5 solo1 plain main')
   assert.equal(run.play.meet,'again')
@@ -235,6 +235,76 @@ test('본 순서의 판을 그만두면 그 차례에 같은 판을 같은 방�
   // 함께 하는 판도 같은 방식으로 다시 낸다.
   const guided = runner(C).once().quit().session(1)
   assert.equal(guided.name,'a1 guided cued main')
+})
+
+test('그만둔 본 순서의 판은 그 사이 복습이 같은 목록에서 앞으로 가도 같은 판을 같은 도움으로 다시 낸다', () => {
+  // 가1을 통과한 뒤 되돌아가 받침 판까지 그만두고, 가2에서 두 판을 끝내 가1의 복습이 나오게 한다.
+  const run = pass(runner(C)).move('a1').quit().quit().session(1)
+  const stuck = run.name
+  assert.match(stuck,/^a1 solo\d cued main$/)
+  const board = [run.play.id,run.play.variant]
+  run.stop().move('a2').round('none','none').session(1)
+  // 복습은 멈춘 자리의 판을 내고, 그만둬도 되풀이하지 않는다.
+  assert.match(run.name,/^a1 solo\d plain review$/)
+  assert.deepEqual([run.play.id,run.play.variant],board)
+  run.stop().move('a1').session(1)
+  assert.equal(run.name,stuck)
+  // 그 판을 끝내면 복습이 옮겨 둔 자리에서 잇는다. 복습이 두 판 앞서 갔어도 되돌아가지 않는다.
+  const ahead = run.here('a1').spot
+  run.finish().stop()
+  assert.deepEqual([run.here('a1').spot,run.here('a1').retry],[ahead,null])
+  assert.notDeepEqual(ahead,{ id:board[0], variant:board[1] })
+})
+
+test('저장되는 글자에는 무엇을 먼저 했는지가 남지 않는다', () => {
+  const text = (...steps) => {
+    const run = runner(C)
+    for (const step of steps) run.move(step).once()
+    return JSON.stringify(run.move('a3').state)
+  }
+  assert.equal(text('a1','a2'),text('a2','a1'))
+})
+
+test('불러올 때 허용하지 않은 필드와 등록되지 않은 원판을 버리고, 지난 개정과 뺀 원판의 기록은 남긴다', () => {
+  const run = runner(C).round('none','none').session(2)
+  const dirty = structuredClone(run.state)
+  dirty.note = '문장'
+  dirty.progress.note = '문장'
+  dirty.progress.met.push('자유 문장','a1-s99/1/0','a1-s1/9/0','a1-s1/1/9')
+  dirty.play.note = dirty.play.game.note = dirty.play.game.pieces[0].note = '문장'
+  dirty.progress.works['a1-d1'].note = '문장'
+  dirty.tally.push({ ...dirty.tally[0], level:'a1-s99' })
+  assert.ok(isState(dirty))
+  assert.deepEqual(reconcile(C,dirty),run.state)
+  // 원판을 빼면서 등록해 두었거나 개정 번호를 올렸으면 지난 줄과 만난 배치와 작품이 남는다.
+  const later = makeCollection(undefined,collection => {
+    collection.puzzles.find(({ id }) => id === 'a1-g1').rev = 3
+    collection.retired = [{ id:'a1-d9', rev:1 }]
+  })
+  const old = structuredClone(runner(C).round('none','none').state)
+  old.tally.push({ ...old.tally[0], level:'a1-d9' })
+  old.progress.met.push('a1-d9/1/0')
+  old.progress.works['a1-d9'] = structuredClone(old.progress.works['a1-d1'])
+  const kept = reconcile(later,old)
+  assert.deepEqual([kept.tally.length,kept.progress.met.length,Object.keys(kept.progress.works)],[3,3,['a1-d1','a1-d9','a1-g1']])
+})
+
+test('진행 중인 판의 시작이나 결과가 집계에 없으면 그 판만 비우고, 맛보기는 그대로 잇는다', () => {
+  const run = runner(C).round('none','none').session(2)
+  const { id } = run.play
+  const without = state => reconcile(C,{ ...state, tally:state.tally.filter(({ level }) => level !== id) })
+  const kept = without(run.state)
+  assert.deepEqual([kept.play,kept.today,kept.progress],[null,null,run.progress])
+  // 같은 묶음의 시작이 모두 끝난 줄뿐이어도 같다. 그대로 두면 그만둘 때 합이 시작을 넘는다.
+  const ended = structuredClone(run.state)
+  ended.tally.find(({ level }) => level === id).cleanR0 = 1
+  assert.equal(reconcile(C,ended).play,null)
+  assert.ok(reconcile(C,run.state).play)
+  run.finish()
+  assert.ok(reconcile(C,run.state).play)
+  assert.equal(without(run.state).play,null)
+  const taster = runner(C).taster(0)
+  assert.ok(reconcile(C,taster.state).play)
 })
 
 test('받침 도중 보호자가 다른 걸음을 열었다가 되돌리면 받침 상태와 멈춘 자리가 그대로다', () => {
@@ -621,7 +691,7 @@ test('개정이 바뀐 판의 끝내지 못한 배치는 버리고 다른 진행
   const sum = totals(kept.tally,row => row.level === 'a1-g1')
   assert.deepEqual([sum.started,finished(sum),sum.stopped + sum.stoppedHelped],[1,0,0])
   // 바뀌지 않은 판은 그대로 잇는다.
-  assert.equal(reconcile(C,run.state),run.state)
+  assert.deepEqual(reconcile(C,run.state),run.state)
   // 조각 수가 달라졌거나 목록에서 빠진 판도 버린다.
   const fewer = makeCollection(undefined,collection => { collection.puzzles.find(item => item.id === 'a1-g1').pieces.pop() })
   assert.equal(reconcile(fewer,run.state).play,null)

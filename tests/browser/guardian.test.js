@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launch, SCREENS, serve, sleep, until } from './driver.js'
 import { SETTINGS_KEY } from '../../app/js/core/store.js'
-import { busy, button, closePage, closePages, FAST, game, heldIs, onto, openAgain, openBoard, quit, rest, saved, solveByTap, villageState } from './scenes.js'
+import { busy, button, closePage, closePages, FAST, game, heldIs, holding, onto, openAgain, openBoard, quit, rest, saved, solveByTap, villageState } from './scenes.js'
 
 let server, browser
 test.before(async () => { server = await serve(); browser = await launch() })
@@ -248,6 +248,58 @@ test('A11 오래 머묾 표시는 열한 판째에 생기고, 다음 걸음을 �
   await page.tap('.count.usual')
   await onto(page,'board')
   assert.equal((await saved(page)).play.id,'a2-d1')
+  assert.deepEqual(page.errors,[])
+})
+
+test('A11 기록 지우기를 이어 누르거나, 지우기를 누른 채 취소하고 늦게 떼어도 지워지지 않는다', async () => {
+  const page = await open(villageState('a2',id => id.startsWith('a1-')),{ screen:SCREENS.phoneBrowser })
+  const before = await saved(page)
+  await enter(page)
+  // 기록 지우기의 자리에 새로 뜬 지우기가 겹치게 맞춘 뒤 같은 점을 이어 누른다.
+  await act(page,'[data-hit="erase"]')
+  await button(page,'.ask [data-hit="confirm"]')
+  const confirm = await page.box('.ask [data-hit="confirm"]')
+  await page.tap('.ask [data-hit="cancel"]')
+  await until(async () => !await page.box('.ask'),'취소')
+  await settle()
+  await page.run(y => {
+    const scroll = document.querySelector('.adult-scroll')
+    const { top, height } = document.querySelector('[data-hit="erase"]').getBoundingClientRect()
+    document.querySelector('.page').style.paddingBottom = '600px'
+    scroll.scrollTop += top + height / 2 - y
+  },confirm.y + confirm.height / 2)
+  const erase = await page.box('[data-hit="erase"]')
+  const [x,y] = [(Math.max(confirm.x,erase.x) + Math.min(confirm.x + confirm.width,erase.x + erase.width)) / 2,confirm.y + confirm.height / 2]
+  assert.ok(x > erase.x && x < erase.x + erase.width && x > confirm.x && y > erase.y && y < erase.y + erase.height,`두 단추가 겹치는 점 ${JSON.stringify([confirm,erase])}`)
+  await page.tapAt(x,y)
+  await page.tapAt(x,y)
+  await sleep(200)
+  assert.ok(await page.box('.ask'))
+  assert.deepEqual(await saved(page),before)
+
+  // 취소 단추와 뒤로 가기로 각각 닫는다.
+  for (const close of [tap => tap('.ask [data-hit="cancel"]'),() => page.back()]) {
+    await button(page,'.ask [data-hit="confirm"]')
+    await holding(page,'.ask [data-hit="confirm"]',async tap => {
+      await close(tap)
+      await until(async () => !await page.box('.ask'),'닫기')
+    })
+    assert.deepEqual(await saved(page),before)
+    assert.ok(await page.box('.guardian-screen'))
+    await act(page,'[data-hit="erase"]')
+  }
+  await button(page,'.ask [data-hit="confirm"]')
+  await page.tap('.ask [data-hit="confirm"]')
+  await until(() => page.box('.card.done'),'의도한 확정')
+  assert.deepEqual((await saved(page)).progress.works,{})
+  assert.deepEqual(page.errors,[])
+})
+
+test('A11 저장소를 쓸 수 없는 브라우저에서는 처음 여는 보호자 화면부터 저장되지 않는다고 알린다', async () => {
+  const deny = `Object.defineProperty(window,'localStorage',{ get() { throw new DOMException('거부','SecurityError') } })`
+  const page = await open(null,{ before:`${FAST}\n${deny}` })
+  await enter(page)
+  assert.match(await page.run(() => document.querySelector('.card.trouble').textContent),/저장하지 못하고 있어요/)
   assert.deepEqual(page.errors,[])
 })
 

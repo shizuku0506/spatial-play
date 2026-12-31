@@ -49,6 +49,22 @@ test('판의 자리와 칸의 크기는 화면으로만 정해진다', () => {
   }
 })
 
+test('안전 영역이 있는 낮은 세로 화면에서도 칸이 72이고, 주소창까지 보이는 가로 화면에서도 자리가 정해진다', () => {
+  const low = { width:393, height:660, safe:{ top:0, right:0, bottom:34, left:0 } }
+  const flat = height => ({ width:852, height, safe:{ top:0, right:59, bottom:21, left:59 } })
+  for (const entry of entries) {
+    const board = boardOf(COLLECTION,entry)
+    const tall = playLayout(low,board,entry.tray)
+    assert.ok(tall.cell >= TOUCH && tall.slots.every(({ width, height }) => width >= TOUCH && height >= TOUCH),entry.id)
+    for (const height of [330,290,240,160]) {
+      const { slots, trayCell, cell, tray } = playLayout(flat(height),board,entry.tray)
+      assert.ok(cell > 0 && trayCell > 0,`${entry.id} ${height}`)
+      for (const slot of slots) for (const box of [slot,slot.turn].filter(Boolean))
+        assert.ok(box.y >= tray.y - 0.5 && box.y + box.height <= tray.y + tray.height + 0.5,`${entry.id} ${height}`)
+    }
+  }
+})
+
 test('빈 틀의 자리는 쓰지 않는 조각이 섞인 판에만 둔다', () => {
   const frame = id => {
     const { board, order } = boards.find(item => item.name === id)

@@ -10,6 +10,10 @@ const GAP = 8
 const CELL_MAX = 150
 // 판과 조각함이 남은 높이를 나누는 비율. 주소창이 보이는 폰에서 칸 72px과 네 칸 막대를 함께 넣는 값이다.
 const BOX_SHARE = 0.555
+// 판의 칸이 누름 대상보다 작아지지 않게 판이 더 가져갈 때도 조각함에 남길 높이. 막대 하나와 그 아래 돌리기 표시가 들어가는 높이다.
+const TRAY_MIN = TOUCH * 2 + GAP + 12
+// 버튼 줄 아래에 적어도 이만큼은 있는 것으로 보고 자리를 잡는다. 이보다 낮은 화면에서는 아래가 잘리지만 멈추지 않는다.
+const ROOM_MIN = 96
 // 조각함의 조각은 판의 칸보다 이만큼까지만 크게 그린다.
 const TRAY_SHARE = 0.7
 // 조각과 누름 대상의 테두리 사이.
@@ -28,7 +32,7 @@ function frameOf({ width, height, safe }) {
   const hintSize = big ? 88 : 76
   const stopSize = big ? 64 : 56
   return {
-    wide:width > height, left, right, top, bottom:height - safe.bottom - EDGE, big, hintSize, stopSize, start:top + hintSize + GAP,
+    wide:width > height, left, right, top, bottom:Math.max(height - safe.bottom - EDGE,top + hintSize + GAP + ROOM_MIN), big, hintSize, stopSize, start:top + hintSize + GAP,
     stop:rect(left,top + (hintSize - stopSize) / 2,stopSize,stopSize), hint:rect(right - hintSize,top,hintSize,hintSize)
   }
 }
@@ -47,7 +51,7 @@ export function screenLayout({ width, height, safe }) {
   const room = bottom - start
   const cell = Math.floor(Math.min(CELL_MAX,wide
     ? Math.min(room / BOARD_MAX,(right - left) * 0.46 / BOARD_MAX)
-    : Math.min((right - left) / BOARD_MAX,room * BOX_SHARE / BOARD_MAX)))
+    : Math.min((right - left) / BOARD_MAX,Math.max(room * BOX_SHARE / BOARD_MAX,Math.min(TOUCH,(room - 20 - TRAY_MIN) / BOARD_MAX)))))
   const side = cell * BOARD_MAX
   const panel = wide
     ? rect(Math.max(Math.round(width / 2),left + side + EDGE),0,0,height)
@@ -86,13 +90,21 @@ export function trayNeeds(board,order) {
 //   slots   조각마다 누름 대상 { x, y, width, height, turn }. turn은 그 조각을 들었을 때 돌리기 표시의 자리(없으면 null)다
 //   frame   빈 틀의 자리. 나올 일이 없으면 null
 // 돌리기 표시는 늘 든 조각의 바로 아래다. 손가락이 조각과 판을 가리지 않는다.
-export function trayLayout(area,{ items, spinning, frame },cellMax,turn = TOUCH) {
+// 주소창까지 보이는 가로 폰처럼 낮은 화면에서는 72px 둘이 위아래로 들어가지 않는다. 그때만 사이와 누름 대상을 조금씩 줄여 들어가는 가장 큰 값을 쓴다.
+export function trayLayout(area,needs,cellMax,turn = TOUCH) {
+  for (let least = TOUCH; least > 0; least -= 4) {
+    const found = fitTray(area,needs,cellMax,Math.min(turn,least < TOUCH ? least : turn),least)
+    if (found) return found
+  }
+  return null
+}
+function fitTray(area,{ items, spinning, frame },cellMax,turn,least) {
   const half = Math.ceil(items.length / 2)
   const splits = items.length > 1 ? [[items],[items.slice(0,half),items.slice(half)]] : [[items]]
   const under = spinning ? GAP + turn : 0
   const sum = (list,gap) => list.reduce((total,value) => total + value,0) + gap * (list.length - 1)
   for (let cell = Math.floor(cellMax); cell > 0; cell--) {
-    const hit = count => Math.max(TOUCH,count * cell + PAD * 2)
+    const hit = count => Math.max(least,count * cell + PAD * 2)
     for (const rows of splits) for (const side of frame ? ['left','top'] : [null]) {
       const heights = rows.map(row => Math.max(...row.map(([,h]) => hit(h))) + under)
       const widths = rows.map(row => sum(row.map(([w]) => hit(w)),GAP))

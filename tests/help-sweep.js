@@ -9,6 +9,7 @@
 //   crowd     한 번의 입력에서 새 단서나 시범이 둘 이상
 //   그 밖에 시범이 상태를 바꾸는지(rules), 추가 도움의 구분이 나온 도움과 맞는지(extra), 저장했다 되살려 같은지(json),
 //   새 판에 도움이 남아 있는지(fresh), 가장 많이 채운 칸 수가 맞는지(best), 가리키는 것이 든 조각과 맞는지(point)를 함께 본다.
+//   닿을 수 있는 상태는 모두 다시 열 수 있어야 한다(restore).
 //   limit는 상태가 한도를 넘어 다 돌지 못했다는 뜻이다.
 //
 // 앞선 단서에는 함께 하는 판과 받침 판이 처음부터 보이는 단서도 든다. 놓는 단서는 조각 모양별로, 집기 안내는 조각별로 본다.
@@ -17,7 +18,7 @@
 // 횟수는 끝없이 늘 수 있으므로 돌린 횟수, 거절, 다시 집기는 견주지 않고 어긋난 횟수는 기준(after)까지만 견준다.
 // 도움은 어긋난 횟수가 기준에 닿았는지만 보기 때문이다. 기준을 넘긴 횟수가 결과를 바꾸지 않는지도 군데군데 확인한다.
 import { cellKey, cellsAt, sameCell, sameCells } from '../app/js/core/grid.js'
-import { play, startPlay } from '../app/js/core/help.js'
+import { fitsBoard, outlineOf, play, startPlay } from '../app/js/core/help.js'
 import { badCells, drag, tapBoard, tapTray, tapTurn } from '../app/js/core/rules.js'
 import { canComplete, facingOf, nextMoves } from '../app/js/core/solve.js'
 import { boardOf } from '../app/js/core/variants.js'
@@ -99,6 +100,7 @@ export function sweepHelp(puzzle,{ mode = 'plain', after = 2, drags = 'all', lim
     if (!RANK.includes(extra)) fault('extra',state,null,'추가 도움의 값이 셋 가운데 하나가 아니다')
     const { open, leads, lifts } = solve(state)
     if (open && filled(state) > best) fault('best',state,null,'가장 많이 채운 칸 수가 지금 배치보다 작다')
+    if (!fitsBoard(puzzle,state)) fault('restore',state,null,'놀이에서 나온 상태인데 다시 열 때 버려진다')
     if (!cue) return
     if (state.done) return fault('stray',state,null,'완성한 뒤에 단서가 남았다')
     if (cue.type === 'repick') {
@@ -111,6 +113,10 @@ export function sweepHelp(puzzle,{ mode = 'plain', after = 2, drags = 'all', lim
     if (!leads.some(move => move.piece === cue.piece && sameCells(move.cells,cue.cells) && sameCell(move.at,cue.at)))
       fault('stray',state,null,'단서의 자리가 완성으로 이어지지 않는다')
     if (cue.point !== (held ? cue.goal : cue.hand ? 'piece' : null)) fault('point',state,null,'가리키는 것이 든 조각과 맞지 않는다')
+    // 손이 놓을 자리를 가리키면 지금 방향 그대로 그 칸을 눌러 놓여야 한다.
+    if (cue.point === 'seat' && !cue.cells.every(([x,y]) =>
+      tapBoard(puzzle,state,[x + 0.5,y + 0.5],outlineOf(state)).events.some(event => event.type === 'placed')))
+      fault('point',state,null,'손이 가리키는 자리를 눌러도 놓이지 않는다')
     if (cue.point === 'turn' && puzzle.rotate === 'none') fault('point',state,null,'돌리기가 없는 판에서 돌리기 표시를 가리킨다')
   }
 

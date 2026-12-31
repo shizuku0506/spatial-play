@@ -4,8 +4,9 @@
 //   progress   진행 상태
 //     step         지금 걸음. 만든 마지막 걸음의 기준을 채우면 아직 만들지 않은 다음 걸음이 되고, 사다리의 끝을 넘으면 END다
 //     far          지금 걸음이었던 적이 있는 가장 뒤 걸음. 그 걸음까지의 장소가 열려 있다
-//     steps        걸음마다 { spot, clean, helped, prop, propDone, quits, finished, quit, passed }. 해 보지 않은 걸음은 적지 않는다
+//     steps        걸음마다 { spot, retry, clean, helped, prop, propDone, quits, finished, quit, passed }. 해 보지 않은 걸음은 적지 않는다
 //       spot           본 순서에서 멈춘 자리. 다음에 낼 판 { id, variant }이고 해 보지 않았으면 null(시범 판)이다
+//       retry          본 순서에서 그만두고 아직 끝내지 않은 판 { id, variant } 또는 null. 그 사이 복습이 spot을 옮겨도 본 순서는 이 판부터 낸다
 //       clean, helped  단서 없이 낸 혼자 하는 판 가운데 도움 없이 끝낸 판과 도움이 나온 판의 수
 //       prop, propDone 받침 판을 내는 중인지와 이번 받침에서 끝낸 판 수
 //       quits          단서 없는 판을 이어 그만둔 수
@@ -33,7 +34,7 @@
 // 판 자료 모음은 check.js의 형식이고, 불러온 상태는 reconcile을 거친 것이어야 한다.
 import { SHAPES } from '../content/pieces.js'
 import { PASS_CLEAN, PROP_BOARDS, PROP_HELPED, PROP_QUITS, REVIEW_GAP, STAY_QUIET } from './config.js'
-import { addOutcome, addStart, EXTRAS, MEETS, MODES, outcomeOf, tallyProblems } from './tally.js'
+import { addOutcome, addStart, byBundle, countsPlay, EXTRAS, isRegistered, MEETS, MODES, outcomeOf, registryOf, tallyProblems } from './tally.js'
 import { makeVariant, VARIANTS } from './variants.js'
 
 // 사다리의 걸음(명세 2장). 지금 걸음은 만들지 않은 걸음일 수도 있어 판 자료 모음과 따로 둔다.
@@ -42,7 +43,7 @@ export const END = 'end'
 export const CAUSES = ['main','review','replay','taster']
 const KINDS = { d:'demo', g:'guided', s:'solo' }
 const ID = /^[a-d][1-9]-([dgs])[1-9]\d*$/
-const BLANK = Object.freeze({ spot:null, clean:0, helped:0, prop:false, propDone:0, quits:0, finished:0, quit:0, passed:false })
+const BLANK = Object.freeze({ spot:null, retry:null, clean:0, helped:0, prop:false, propDone:0, quits:0, finished:0, quit:0, passed:false })
 
 const rank = step => step === END ? LADDER.length : LADDER.indexOf(step)
 const same = (entry,{ id, variant }) => entry.id === id && entry.variant === variant
@@ -56,8 +57,10 @@ export const newState = () => ({ progress:newProgress(), play:null, today:null, 
 
 // 걸음 하나의 진행. 해 보지 않은 걸음은 처음 값이다.
 export const stepOf = (progress,step) => progress.steps[step] ?? BLANK
+// 이름 순서로 둔다. 생긴 차례로 두면 저장된 글자에 무엇을 먼저 했는지가 남는다.
+const sorted = object => Object.fromEntries(Object.entries(object).sort(([a],[b]) => a < b ? -1 : 1))
 const withStep = (progress,step,change) =>
-  ({ ...progress, steps:{ ...progress.steps, [step]:{ ...stepOf(progress,step), ...change } } })
+  ({ ...progress, steps:sorted({ ...progress.steps, [step]:{ ...stepOf(progress,step), ...change } }) })
 // 지금 걸음이 바뀐다. 다음 놀이는 복습 없이 그 걸음에서 시작한다.
 const goTo = (progress,step) =>
   ({ ...progress, step, far:rank(step) > rank(progress.far) ? step : progress.far, sinceReview:0 })
@@ -70,6 +73,9 @@ function placeOf(list,spot) {
   const index = list.solo.findIndex(entry => same(entry,spot))
   return index < 0 ? { kind:KINDS[spot.id.match(ID)?.[1]] ?? 'demo', index:0 } : { kind:'solo', index }
 }
+// 본 순서에서 이번에 낼 자리. 그만둔 판이 있으면 그 판이 먼저다.
+const mainPlace = (list,{ spot, retry }) =>
+  placeOf(list,retry && [list.demo,list.guided,...list.solo].some(entry => same(entry,retry)) ? retry : spot)
 const entryAt = (list,{ kind, index }) => kind === 'solo' ? list.solo[index] : list[kind]
 const spotAfter = (list,{ kind, index }) => {
   const { id, variant } = kind === 'demo' ? list.guided : list.solo[kind === 'guided' ? 0 : (index + 1) % list.solo.length]
@@ -108,7 +114,7 @@ export function nextBoard(collection,progress,first = false) {
     if (back) return soloPlan(collection,progress,back)
   }
   const mine = stepOf(progress,list.step)
-  const place = placeOf(list,mine.spot)
+  const place = mainPlace(list,mine)
   const mode = place.kind === 'demo' ? 'demo' : place.kind === 'guided' || mine.prop ? 'cued' : 'plain'
   return { step:list.step, ...place, entry:entryAt(list,place), mode, cause:'main' }
 }
@@ -148,7 +154,7 @@ function begin(collection,state,plan,open,today) {
   }
   // 맛보기는 진행 중인 판만 만든다.
   if (taster) return { ...state, play, today:null }
-  let progress = known ? state.progress : { ...state.progress, met:[...state.progress.met,mark] }
+  let progress = known ? state.progress : { ...state.progress, met:[...state.progress.met,mark].sort() }
   if (plan.cause === 'review') {
     // 판을 시작할 때 그 목록의 자리가 나아가며 그만둬도 되풀이하지 않는다.
     progress = withStep(progress,plan.step,{ spot:spotAfter(listOf(collection,plan.step),plan) })
@@ -222,7 +228,9 @@ function finishMain(collection,progress,play) {
   const list = listOf(collection,step)
   const place = placeOf(list,play)
   const before = stepOf(progress,step)
-  const mine = { ...before, spot:spotAfter(list,place), finished:before.finished + 1, quits:0 }
+  // 그만둔 판을 끝낸 사이에 복습이 자리를 앞으로 옮겼으면 그 자리를 그대로 쓴다.
+  const moved = before.retry && before.spot && !same(before.spot,play)
+  const mine = { ...before, spot:moved ? before.spot : spotAfter(list,place), retry:null, finished:before.finished + 1, quits:0 }
   const counted = { ...progress, sinceReview:Math.min(REVIEW_GAP,progress.sinceReview + 1) }
   if (place.kind !== 'solo') return withStep(counted,step,mine)
   if (play.mode === 'cued') {
@@ -242,7 +250,7 @@ function finishMain(collection,progress,play) {
 function quitMain(collection,progress,play) {
   const { step, kind } = puzzleOf(collection,play.id)
   const before = stepOf(progress,step)
-  const mine = { ...before, quit:before.quit + 1 }
+  const mine = { ...before, retry:{ id:play.id, variant:play.variant }, quit:before.quit + 1 }
   if (kind !== 'solo' || play.mode !== 'plain') return withStep(progress,step,mine)
   const quits = mine.quits + 1
   return withStep(progress,step,quits < PROP_QUITS ? { ...mine, quits } : { ...mine, quits:0, prop:true, propDone:0 })
@@ -262,7 +270,7 @@ export function record(collection,state,game) {
   const done = { ...play, game, applied:true }
   if (play.cause === 'taster') return { ...state, play:done }
   const { board } = boardOfPlay(collection,done)
-  const works = { ...state.progress.works, [play.id]:{ rev:play.rev, variant:play.variant, ...shapeOf(board,game) } }
+  const works = sorted({ ...state.progress.works, [play.id]:{ rev:play.rev, variant:play.variant, ...shapeOf(board,game) } })
   const progress = play.cause === 'main' ? finishMain(collection,state.progress,done) : state.progress
   return {
     ...state, play:done, progress:{ ...progress, works },
@@ -350,8 +358,8 @@ const isSeat = value => isObject(value) && typeof value.shape === 'string' && Ob
   isTurn(value.turn) && isCell(value.at)
 const isWork = value => isObject(value) && Number.isInteger(value.rev) && value.rev > 0 && VARIANTS.includes(value.variant) &&
   [value.placed,value.fixed].every(list => Array.isArray(list) && list.every(isSeat))
-const isStep = value => isObject(value) &&
-  (value.spot === null || isObject(value.spot) && isId(value.spot.id) && VARIANTS.includes(value.spot.variant)) &&
+const isSpot = value => value === null || isObject(value) && isId(value.id) && VARIANTS.includes(value.variant)
+const isStep = value => isObject(value) && isSpot(value.spot) && isSpot(value.retry ?? null) &&
   ['clean','helped','propDone','quits','finished','quit'].every(name => isCount(value[name])) &&
   typeof value.prop === 'boolean' && typeof value.passed === 'boolean'
 const isPlace = value => LADDER.includes(value) || value === END
@@ -384,13 +392,53 @@ export function isState(value) {
     today.left <= today.chosen && today.left >= (play.applied ? 0 : 1)
 }
 
+const only = (names,value) => Object.fromEntries(names.map(name => [name,value[name]]))
+// 만난 배치의 이름이 형식에 맞고 등록된 원판의 것인지.
+function isMark(registry,mark) {
+  const [id,rev,variant,more] = mark.split('/')
+  return more === undefined && isId(id) && isRegistered(registry,id,Number(rev)) && VARIANTS.includes(Number(variant)) &&
+    mark === markOf({ id, rev:Number(rev), variant:Number(variant) })
+}
+// 허용한 필드와 등록된 원판의 줄만 남기고 차례를 고른다. 모르는 필드나 문장이 다음 쓰기에 섞이지 않게 하기 위해서다.
+// 작품은 판이 없어져도 그대로 둔다. help의 필드는 그것을 아는 help.js가 본다(reconcile의 fits).
+function tidy(collection,{ progress, play, today, tally }) {
+  const registry = registryOf(collection)
+  const seats = list => list.map(seat => only(['shape','turn','at'],seat))
+  const spot = value => value ? only(['id','variant'],value) : null
+  return {
+    progress:{
+      ...only(['step','far'],progress),
+      steps:sorted(Object.fromEntries(Object.entries(progress.steps).map(([step,item]) =>
+        [step,{ ...only(Object.keys(BLANK),item), spot:spot(item.spot), retry:spot(item.retry) }]))),
+      cycle:progress.cycle, met:progress.met.filter(mark => isMark(registry,mark)).sort(),
+      works:sorted(Object.fromEntries(Object.entries(progress.works).map(([id,work]) =>
+        [id,{ ...only(['rev','variant'],work), placed:seats(work.placed), fixed:seats(work.fixed) }]))),
+      sinceReview:progress.sinceReview
+    },
+    play:play && { ...only(['id','rev','variant','mode','cause','meet','applied'],play), game:{
+      pieces:play.game.pieces.map(item => only(['turn','at','preset'],item)),
+      ...only(['held','turns','rejects','repicks','done','help'],play.game)
+    } },
+    today:today && only(['chosen','left'],today),
+    tally:tally.filter(({ level, rev }) => isRegistered(registry,level,rev)).sort(byBundle)
+  }
+}
+
 // 불러온 상태를 지금의 판 자료 모음에 맞춘다.
+// - 허용하지 않은 필드와 등록되지 않은 원판의 줄은 버린다(tidy).
 // - 개정이 바뀌었거나 없어진 판의 진행 중인 배치는 버린다. 완료로도 그만둠으로도 세지 않고 남은 판 수를 비운다.
 //   결과를 이미 반영한 판도 그릴 판이 없으므로 비우며, 반영한 결과는 그대로 남는다.
+// - 진행 중인 판의 배치나 도움이 그 판과 맞지 않거나(fits) 집계에 그 판의 시작이 없으면 그 판만 같은 식으로 비운다.
+//   작품과 진도는 멀쩡하므로 지우지 않는다. 그대로 열면 판을 그리다 멈추거나 다음 저장에서 집계가 어긋난다.
 // - 지금 걸음이 만들지 않은 걸음인데 돌아가며 낼 걸음도 없으면 만든 첫 걸음으로 옮긴다. 낼 판이 없는 채로 두지 않기 위해서다.
 // 멈춘 자리는 판을 낼 때마다 원판 ID와 변형 번호로 다시 찾으므로 여기서 고치지 않는다.
-export function reconcile(collection,state) {
-  const kept = state.play && !boardOfPlay(collection,state.play) ? { ...state, play:null, today:null } : state
+// fits는 (board, game)을 받아 놀이 상태가 그 판의 것인지 답하는 함수다. 화면은 help.js의 fitsBoard를 넘긴다.
+export function reconcile(collection,given,fits = () => true) {
+  const state = tidy(collection,given)
+  const { play } = state
+  const found = play && boardOfPlay(collection,play)
+  const sound = found && fits(found.board,play.game) && (play.cause === 'taster' || countsPlay(state.tally,bundleOf(play),play.applied))
+  const kept = play && !sound ? { ...state, play:null, today:null } : state
   if (nextBoard(collection,kept.progress) || !collection.steps.length) return kept
   return { ...kept, progress:goTo(kept.progress,collection.steps[0].step) }
 }

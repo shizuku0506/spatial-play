@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launch, SCREENS, serve, sleep, until } from './driver.js'
-import { boardState, busy, button, closePages, FAST, game, gameWhen, heldIs, middleOf, onto, openBoard, rest, saved, slot, solveByTap, tasterState, villageState } from './scenes.js'
+import { boardState, busy, button, closePages, FAST, game, gameWhen, heldIs, holding, middleOf, onto, openBoard, rest, saved, slot, solveByTap, tasterState, villageState } from './scenes.js'
 
 let server, browser
 test.before(async () => { server = await serve(); browser = await launch() })
@@ -24,6 +24,28 @@ const home = async page => {
   await until(async () => (await page.trail())[0] === 1,'쌓아 둔 항목 되돌리기')
 }
 const own = page => assert.ok(page.requests.every(url => url.startsWith(server.url)),page.requests.join('\n'))
+
+test('A4 그만을 누른 채 계속이나 뒤로 가기로 닫고 늦게 떼어도 그만두지 않는다', async () => {
+  const page = await open(boardState('a5',1))
+  await page.tap(slot(0))
+  await heldIs(page,0)
+  const before = await saved(page)
+  for (const close of [tap => tap('[data-hit="stay"]'),() => page.back()]) {
+    await page.tap('.stop')
+    await until(() => asks(page),'묻기')
+    await holding(page,'[data-hit="leave"]',async tap => {
+      await close(tap)
+      await until(async () => !await asks(page),'닫기')
+    })
+    assert.deepEqual(await saved(page),before)
+    assert.ok(await page.box('.board-screen'))
+  }
+  await page.tap('.stop')
+  await page.tap('[data-hit="leave"]')
+  await onto(page,'wrap')
+  assert.equal(sum(await saved(page),'stopped') + sum(await saved(page),'stoppedHelped'),1)
+  assert.deepEqual(page.errors,[])
+})
 
 test('A8 판에서 뒤로 가기는 묻고, 묻는 중에는 취소이며, 취소한 뒤와 재생 중과 화면을 돌린 뒤에도 받는다', async () => {
   const page = await open(villageState())

@@ -94,7 +94,7 @@ test('묶음은 원판 ID, 개정 번호, 낸 방식, 만남 구분이고 변형
   const rows = run.state.tally.filter(row => row.level === 'a1-s1')
   // 혼자 하는 첫 판과 둘째 판은 같은 원판의 변형이다. 둘 다 처음 만난 배치다.
   assert.deepEqual(rows.map(row => [row.mode,row.meet,row.started,row.helpCue,row.cleanR0]),
-    [['plain','new',2,1,1],['plain','again',1,0,1]])
+    [['plain','again',1,0,1],['plain','new',2,1,1]])
   assert.deepEqual(run.progress.met.filter(mark => mark.startsWith('a1-s1/')),['a1-s1/1/0','a1-s1/1/1'])
   // 줄을 고치지 않고 새 집계를 돌려준다.
   const before = freeze([SAMPLE])
@@ -103,7 +103,7 @@ test('묶음은 원판 ID, 개정 번호, 낸 방식, 만남 구분이고 변형
   assert.deepEqual([after.length,after[0].started,after[0].helpDemo,before[0].started],[1,3,1,2])
   assert.equal(addStart(before,{ ...bundle, rev:2 }).length,2)
   assert.equal(addStart(before,{ ...bundle, mode:'cued' }).length,2)
-  assert.equal(addStart(before,{ ...bundle, meet:'again' })[1].started,1)
+  assert.equal(rowOf(addStart(before,{ ...bundle, meet:'again' }),{ ...bundle, meet:'again' }).started,1)
   assert.equal(rowOf(before,{ ...bundle, level:'b1-s4' }),null)
 })
 

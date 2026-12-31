@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HELP_AT_CHOICES, HELP_AT_START, IDLE_NUDGE_SECONDS } from '../app/js/core/config.js'
 import { sameCells } from '../app/js/core/grid.js'
-import { guideMove, liftPlan, openingDemo, outlineOf, play, restartsIdle, startPlay } from '../app/js/core/help.js'
+import { beforeDemo, fitsBoard, guideMove, liftPlan, openingDemo, outlineOf, play, restartsIdle, startPlay } from '../app/js/core/help.js'
 import { createState, drag, tapBoard, tapTray, tapTurn } from '../app/js/core/rules.js'
 import { area, board, freeze, piece } from './support.js'
 
@@ -28,7 +28,7 @@ function game(puzzle,mode = 'plain',after) {
     return result.events
   }
   return {
-    send,
+    puzzle, send,
     // 그 입력에서 나온 도움을 단서의 종류나 'demo'로 적는다.
     helps:input => send(input).filter(isHelp).map(event => event.type === 'cue' ? event.step : 'demo'),
     demo:input => send(input).find(event => event.type === 'demo'),
@@ -268,6 +268,73 @@ test('돌리기 표시를 한 번 누르면 돌리기 표시를 가리키던 것
   assert.partialDeepStrictEqual(g.cue,{ piece:1, outline:true, point:null, goal:null })
   assert.deepEqual(g.helps(hint),['demo'])
   assert.ok(g.cue.outline)
+})
+
+test('놓을 자리를 가리키는 손은 돌려서 놓을 수 없게 되면 사라지고, 다음 도움은 시범이 아니라 돌리기 단서다', () => {
+  const run = game(board(area(4,1),[piece('one'),piece('bar3')]))
+  run.all(tray(0),tap(0,0),tray(1))
+  assert.deepEqual(run.helps(hint),['press'])
+  assert.equal(run.cue.point,'seat')
+  run.send(turn)
+  assert.equal(run.cue,null)
+  assert.deepEqual(run.helps(hint),['turn'])
+  assert.equal(run.cue.point,'turn')
+  // 한 번 더 돌리면 손이 걷히고, 그대로 누르면 놓인다.
+  run.send(turn)
+  assert.equal(run.cue,null)
+  run.send(tap(2,0))
+  assert.ok(run.state.done)
+  assert.equal(run.state.rejects,0)
+
+  // 처음부터 맞는 방향인 막대 하나. 돌리지 않으면 자리 안내 다음은 시범이다.
+  const straight = game(board(area(4,1),[piece('bar4')]))
+  straight.send(tray(0))
+  assert.deepEqual([straight.helps(hint),straight.helps(hint)],[['press'],['demo']])
+  const spun = game(board(area(4,1),[piece('bar4')]))
+  spun.all(hint,tray(0),turn)
+  assert.deepEqual([spun.cue,spun.helps(hint)],[null,['turn']])
+})
+
+test('시범을 보여 주기 전의 상태에는 앞서 나온 도움까지만 적힌다', () => {
+  const run = game(board(area(1,3),[piece('bar3',0)]))
+  run.all(tray(0),tap(0,0),tap(0,0))
+  assert.deepEqual([run.cue.point,run.help.extra],['turn','cue'])
+  const before = run.state
+  const { state, events } = play(run.puzzle,before,tap(0,0))
+  assert.ok(events.some(({ type }) => type === 'demo'))
+  const waiting = beforeDemo(before,state)
+  assert.deepEqual([state.help.extra,waiting.help.extra,waiting.help.stage,waiting.rejects],['demo','cue',before.help.stage,3])
+  // 그 상태로 다시 열어도 다음 도움에서 시범을 받는다.
+  assert.ok(play(run.puzzle,waiting,hint).events.some(({ type }) => type === 'demo'))
+})
+
+test('다시 열 때 판과 맞지 않는 배치나 도움을 가려낸다', () => {
+  const run = game(board(area(3,1),[piece('one'),piece('bar2')]))
+  run.all(tray(0),tap(1,0),hint)
+  const stuck = run.state
+  assert.deepEqual([stuck.help.cue.type,fitsBoard(run.puzzle,stuck)],['repick',true])
+  const cued = game(run.puzzle)
+  cued.send(hint)
+  assert.ok(fitsBoard(run.puzzle,cued.state))
+  const broken = (state,change) => {
+    const copy = structuredClone(state)
+    change(copy)
+    return fitsBoard(run.puzzle,copy)
+  }
+  for (const [state,change] of [
+    [stuck,copy => { copy.help.cue.piece = 88 }],
+    [stuck,copy => { copy.help.cue.piece = 1 }],
+    [stuck,copy => { delete copy.help.stage }],
+    [stuck,copy => { copy.help.note = '문장' }],
+    [stuck,copy => { copy.help.lift = { 9:1 } }],
+    [stuck,copy => { copy.help.last = 5 }],
+    [stuck,copy => { copy.done = true }],
+    [stuck,copy => { copy.pieces[0].at = [7,7] }],
+    [stuck,copy => { copy.pieces[1].at = [1,0] }],
+    [cued.state,copy => { copy.help.cue.cells = [[9,9]] }],
+    [cued.state,copy => { copy.help.cue.type = 'other' }],
+    [cued.state,copy => { copy.help.cue.goal = 'moon' }]
+  ]) assert.equal(broken(state,change),false,String(change))
 })
 
 test('힌트를 빠르게 여러 번 누름', () => {

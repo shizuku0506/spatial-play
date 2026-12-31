@@ -1,8 +1,8 @@
 // A1, A9의 여백. 화면에 그려진 실제 좌표를 잰다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { launch, SCREENS, serve } from './driver.js'
-import { boardState, button, cell, closePage, FAST, game, gameWhen, heldIs, onto, openBoard, quit, rest, slot, solveByTap, tasterState, villageState } from './scenes.js'
+import { launch, SCREENS, serve, until } from './driver.js'
+import { boardState, busy, button, cell, closePage, FAST, game, gameWhen, heldIs, onto, openBoard, quit, rest, slot, solveByTap, tasterState, villageState } from './scenes.js'
 
 // 보이는 누름 대상과 그림의 네모. 조각은 테두리까지의 그림(edge)이다.
 const measure = page => page.run(() => {
@@ -95,6 +95,56 @@ test('A1 막대 셋과 빈 틀, 든 긴 막대와 돌리기 표시가 모든 화
       await closePage(page)
     }
   }
+})
+
+test('A1 거절된 칸의 빗금이 화면 안에 다 보이고, 끝나면 화면이 제자리로 돌아온다', async t => {
+  const server = await serve()
+  t.after(server.close)
+  const browser = await launch()
+  t.after(browser.close)
+  // 네모 자리에 눕힌 네 칸 막대는 왼쪽으로, 세운 네 칸 막대는 위로 나간다.
+  for (const [name,which,piece] of [['phone',3,1],['tabletLandscape',3,1],['tabletPortrait',1,1],['phoneLandscape',1,1]]) {
+    const page = await openBoard(browser,server.url,boardState('a1',which),{ screen:SCREENS[name] })
+    await page.tap(slot(piece))
+    const held = await heldIs(page,piece)
+    await rest(page)
+    const home = await page.box(cell(0,0))
+    await page.tap(cell(0,0))
+    await busy(page,'return')
+    await until(() => page.box('.hatch-edge'),'빗금')
+    // 미는 움직임이 끝난 뒤 실제로 보이는 몫을 잰다. 화면 안의 좌표여도 감싼 요소에서 잘릴 수 있다.
+    await until(() => page.run(() => !document.querySelector('.screen').getAnimations().length),'밀기')
+    const seen = await page.run(() => Promise.all([...document.querySelectorAll('.hatch-edge')].map(item => new Promise(done =>
+      new IntersectionObserver(([{ intersectionRatio }],watch) => { watch.disconnect(); done(intersectionRatio) }).observe(item)))))
+    assert.ok(seen.length > 0 && seen.every(share => share > 0.99),`${name} ${seen}`)
+    await rest(page)
+    assert.deepEqual([await page.box(cell(0,0)),(await gameWhen(page,({ rejects }) => rejects === 1,'거절')).pieces],[home,held.pieces],name)
+    assert.deepEqual(page.errors,[])
+    await closePage(page)
+  }
+})
+
+test('A1 안전 영역이 있는 낮은 화면에서 돌려도 칸이 작아지거나 멈추지 않고 끝까지 할 수 있다', async t => {
+  const server = await serve()
+  t.after(server.close)
+  const browser = await launch()
+  t.after(browser.close)
+  const low = { width:393, height:660, safe:{ bottom:34 } }, flat = { width:852, height:290, safe:{ left:59, right:59, bottom:21 } }
+  const page = await openBoard(browser,server.url,boardState('a4',0,{ inputs:[{ type:'hint' }] }),{ screen:low, reducedMotion:true })
+  await page.tap(slot(0))
+  const held = await heldIs(page,0)
+  for (const box of (await measure(page)).cells) assert.ok(box.width >= 72 && box.height >= 72)
+  await page.screen(flat)
+  await until(() => page.run(() => innerWidth > innerHeight),'가로 화면')
+  for (const again of [false,true]) {
+    if (again) await page.reload()
+    await rest(page)
+    assert.deepEqual((await gameWhen(page,() => true,'상태')),held)
+    const turn = await until(() => page.box('.turn'),'돌리기')
+    assert.ok(turn.y >= 0 && turn.y + turn.height <= flat.height && turn.x + turn.width <= flat.width,JSON.stringify(turn))
+  }
+  assert.ok((await solveByTap(page)).applied)
+  assert.deepEqual(page.errors,[])
 })
 
 test('A1 폰을 가로로 돌려도 판과 든 조각과 단서가 그대로이고 끝까지 할 수 있다', async t => {

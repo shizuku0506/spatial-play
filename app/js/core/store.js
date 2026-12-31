@@ -54,11 +54,14 @@ export const boardChoices = settings => Array.from({ length:settings.mostBoards 
 //   clear(state)           기록 지우기 { cleared, state }. 지운 상태를 쓰는 데 성공한 뒤에만 처음 상태를 돌려준다
 // 맞지 않는 자료는 버리고 처음 상태로 시작한다. 읽기만 해서는 아무것도 쓰지 않는다.
 // 쓰기에 실패하면 알리지 않고 다음 쓰기 때 함께 다시 쓴다.
-export function createStore(storage,collection) {
+// fits는 progress.js의 reconcile에 넘기는 것이다.
+export function createStore(storage,collection,fits) {
   // 이 화면이 마지막으로 읽었거나 쓰는 데 성공한 글자. 실패한 쓰기는 넣지 않는다.
   const seen = { [SETTINGS_KEY]:null, [STATE_KEY]:null }
   // 쓰지 못한 글자.
   const unsent = {}
+  // 처음 열 때 저장소를 읽지 못했는지. 한 번이라도 쓰면 풀린다.
+  let blocked = false
 
   const parse = raw => {
     try {
@@ -70,7 +73,7 @@ export function createStore(storage,collection) {
   const settingsFrom = raw => fixSettings(parse(raw))
   const stateFrom = raw => {
     const value = parse(raw)
-    return isState(value) ? reconcile(collection,value) : newState()
+    return isState(value) ? reconcile(collection,value,fits) : newState()
   }
   const flush = () => {
     for (const key of Object.keys(unsent)) {
@@ -78,6 +81,7 @@ export function createStore(storage,collection) {
         storage.setItem(key,unsent[key])
         seen[key] = unsent[key]
         delete unsent[key]
+        blocked = false
       } catch {}
     }
     return !Object.keys(unsent).length
@@ -90,12 +94,14 @@ export function createStore(storage,collection) {
 
   return {
     get unsaved() {
-      return Object.keys(unsent).length > 0
+      return blocked || Object.keys(unsent).length > 0
     },
     load() {
       try {
         for (const key of [SETTINGS_KEY,STATE_KEY]) seen[key] = storage.getItem(key) ?? null
-      } catch {}
+      } catch {
+        blocked = true
+      }
       return opened(settingsFrom(seen[SETTINGS_KEY]),stateFrom(seen[STATE_KEY]))
     },
     save:state => write(STATE_KEY,state),

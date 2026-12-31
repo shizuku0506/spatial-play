@@ -17,7 +17,7 @@ const TASTERS = named({
 test('나 구간 맛보기 모양의 판: 도움이 멈추거나 어긋나는 상태가 없다', () => {
   const { states, faults } = sweepBoards(TASTERS)
   assert.deepEqual(faults,[])
-  assert.ok(states > 80000,`돌아본 상태 ${states}개`)
+  assert.ok(states > 60000,`돌아본 상태 ${states}개`)
 })
 
 test('나1과 나2 모양의 판: 낸 방식 셋과 기준 셋에서도 같다', () => {

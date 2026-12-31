@@ -48,8 +48,8 @@ function mockStorage(initial = {}) {
 }
 
 // 화면 하나. 열 때 읽고 상태가 바뀔 때마다 저장한다. 같은 저장소로 다시 만들면 닫았다 다시 연 것이다.
-function tab(storage,collection = C) {
-  const store = createStore(storage,collection)
+function tab(storage,collection = C,fits) {
+  const store = createStore(storage,collection,fits)
   const { settings, state, screen } = store.load()
   const run = runner(collection,state,next => store.save(next))
   return Object.assign(run,{
@@ -416,6 +416,28 @@ test('잘못된 자료는 버리고 처음 상태로 시작하며 다른 키는 
   const kept = tab(mockStorage({ [STATE_KEY]:JSON.stringify(good) }))
   assert.deepEqual([kept.screen,kept.state],['board',good])
   assert.deepEqual(kept.play.game.help,{ extra:'none', first:false, misses:{}, shown:[] })
+})
+
+test('진행 중인 판만 그 판과 맞지 않으면 그 판만 비우고 작품과 진도와 설정과 다른 키를 남긴다', () => {
+  const storage = mockStorage()
+  const before = tab(storage).round('none','none').session(2).state
+  const now = tab(storage,C,() => false)
+  assert.deepEqual([now.screen,now.play,now.state.today],['map',null,null])
+  assert.deepEqual([now.progress,now.state.tally],[before.progress,before.tally])
+  assert.equal(storage.data.get(OTHER),'남의 것')
+  assert.ok(now.session(2).play)
+})
+
+test('저장소를 처음부터 읽지 못하면 쓰기 전에도 저장되지 않는다고 알리고, 쓸 수 있게 되면 거둔다', () => {
+  assert.equal(tab(null).store.unsaved,true)
+  assert.equal(tab(mockStorage()).store.unsaved,false)
+  const storage = mockStorage()
+  storage.blind = true
+  const now = tab(storage)
+  assert.equal(now.store.unsaved,true)
+  storage.blind = false
+  now.session(1)
+  assert.equal(now.store.unsaved,false)
 })
 
 test('저장 상황표: 개정 번호가 바뀐 판의 끝내지 못한 배치는 버리고 지도를 연다', () => {

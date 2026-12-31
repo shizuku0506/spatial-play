@@ -17,7 +17,7 @@ export function boardState(step,which,{ inputs = [], mode, count = 3, helpAt } =
   const list = COLLECTION.steps.find(item => item.step === step)
   const entry = typeof which === 'number' ? list.solo[which] : list[which]
   const spot = which === 'demo' ? null : { id:entry.id, variant:entry.variant }
-  const blank = { spot, clean:0, helped:0, prop:mode === 'cued', propDone:0, quits:0, finished:0, quit:0, passed:false }
+  const blank = { spot, retry:null, clean:0, helped:0, prop:mode === 'cued', propDone:0, quits:0, finished:0, quit:0, passed:false }
   state = { ...state, progress:{ ...state.progress, steps:{ [step]:blank } } }
   state = startSession(COLLECTION,state,count,(board,how) => startPlay(board,how,helpAt))
   return checked(inputs.reduce(act,state))
@@ -46,7 +46,7 @@ function solved(board) {
 export function villageState(step = 'a1',made = [],{ rev = 1 } = {}) {
   const wanted = typeof made === 'function' ? made : id => made.includes(id)
   const start = newState()
-  const at = { spot:null, clean:0, helped:0, prop:false, propDone:0, quits:0, finished:0, quit:0, passed:true }
+  const at = { spot:null, retry:null, clean:0, helped:0, prop:false, propDone:0, quits:0, finished:0, quit:0, passed:true }
   const steps = LADDER.slice(0,LADDER.indexOf(step)).filter(item => COLLECTION.steps.some(list => list.step === item))
   const works = Object.fromEntries(COLLECTION.steps.flatMap(({ demo, guided, solo }) => [demo,guided,...solo]).filter(({ id }) => wanted(id)).map(entry => {
     const board = boardOf(COLLECTION,entry)
@@ -143,3 +143,17 @@ export const FAST = 'const wait = setTimeout; window.setTimeout = (run,ms,...res
 export const button = async (page,selector) => { await until(() => page.box(selector),selector); await sleep(400) }
 export const onto = (page,name) => button(page,`.${name}-screen`)
 export const quit = async page => { await page.tap('.stop'); await page.tap('[data-hit="leave"]') }
+
+// 한 단추를 누른 채 두고, 다른 일을 한 뒤 늦게 뗀다. 취소한 뒤에 떨어진 손이 옛 단추를 확정하지 않는지 볼 때 쓴다.
+export async function holding(page,selector,during) {
+  const [x,y] = await middleOf(page,selector)
+  await page.touch('touchStart',[[x,y,1]])
+  await during(async other => {
+    const at = await middleOf(page,other)
+    await page.touch('touchStart',[[...at,2]])
+    await page.touch('touchEnd',[[...at,2]])
+  })
+  await sleep(500)
+  await page.touch('touchEnd')
+  await sleep(150)
+}

@@ -26,6 +26,9 @@ const isCount = value => Number.isSafeInteger(value) && value >= 0
 const sameBundle = (row,{ level, rev, mode, meet }) =>
   row.level === level && row.rev === rev && row.mode === mode && row.meet === meet
 
+const nameOf = ({ level, rev, mode, meet }) => `${level}/${rev}/${mode}/${meet}`
+export const byBundle = (a,b) => nameOf(a) < nameOf(b) ? -1 : 1
+
 // 판 하나의 결과. 끝냈는지는 done으로 가린다. 낸 방식에 이미 든 시범과 첫 단서는 help.extra에 들지 않는다.
 export function outcomeOf({ done, turns, rejects, repicks, help }) {
   if (!done) return help.extra === 'none' ? 'stopped' : 'stoppedHelped'
@@ -40,12 +43,21 @@ export function outcomeOf({ done, turns, rejects, repicks, help }) {
 function raised(tally,bundle,field) {
   const { level, rev, mode, meet } = bundle
   const blank = { level, rev, mode, meet, ...Object.fromEntries(COUNTS.map(name => [name,0])) }
-  const rows = tally.some(row => sameBundle(row,bundle)) ? tally : [...tally,blank]
+  // 줄이 생긴 차례로 두면 어느 판을 먼저 만났는지가 남으므로 묶음의 이름 순서로 둔다.
+  const rows = tally.some(row => sameBundle(row,bundle)) ? tally : [...tally,blank].sort(byBundle)
   return rows.map(row => sameBundle(row,bundle) ? { ...row, [field]:row[field] + 1 } : row)
 }
 
 export const addStart = (tally,bundle) => raised(tally,bundle,'started')
 export const addOutcome = (tally,bundle,outcome) => raised(tally,bundle,outcome)
+
+// 진행 중인 판과 집계가 맞는지. 끝내지 않은 판이면 결과가 아직 없는 시작이, 끝낸 판이면 반영한 결과가 하나는 있다.
+export function countsPlay(tally,bundle,applied) {
+  const row = rowOf(tally,bundle)
+  if (!row) return false
+  const ended = OUTCOMES.reduce((sum,name) => sum + row[name],0)
+  return applied ? ended > 0 : row.started > ended
+}
 
 export const rowOf = (tally,bundle) => tally.find(row => sameBundle(row,bundle)) ?? null
 // 여러 줄을 합친 횟수. pick으로 줄을 고른다.

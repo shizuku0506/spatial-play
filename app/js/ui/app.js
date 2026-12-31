@@ -12,7 +12,7 @@
 // 다른 탭이 저장을 바꿨는지는 화면이 다시 보일 때, 뒤로/앞으로 캐시에서 돌아올 때, 다른 탭이 썼다는 알림(storage)이 올 때,
 // 그리고 누름과 뒤로 가기를 처리하기 직전마다 본다(app.follow). 바뀌었으면 저장된 것을 따르고 화면을 다시 연다. 옛 화면을 겨냥한 그 누름은 버린다.
 // 누름 없이 상태를 쓰는 곳(flow.js)은 쓰기 전에 app.follow를 스스로 부른다.
-import { startPlay } from '../core/help.js'
+import { fitsBoard, startPlay } from '../core/help.js'
 import { changeSettings, createStore } from '../core/store.js'
 import { blockBrowserActions, createBackGuard } from './guard.js'
 import { createSound } from './sound.js'
@@ -22,7 +22,7 @@ import { createTouch } from './touch.js'
 const SETTLE = 350
 
 export function createApp({ host, storage, collection, screens }) {
-  const store = createStore(storage,collection)
+  const store = createStore(storage,collection,fitsBoard)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const probe = host.querySelector('.safe')
   let current = null

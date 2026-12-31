@@ -6,7 +6,7 @@
 //   after    같은 모양의 조각이 몇 번째로 어긋날 때부터 도움이 나오는지(1~3)
 //   cue      지금 보이는 단서. 없으면 null
 //   misses   조각 모양별 어긋난 횟수 { 모양 이름: 횟수 }. 없는 이름은 0이다
-//   stage    안내한 조각 모양별로 나온 차례. 1 자리, 2 견주기, 3 조각, 4 돌리기나 누를 곳, 5 시범
+//   stage    안내한 조각 모양별로 나온 차례. 1 자리, 2 견주기, 3 조각이나 누를 곳, 4 돌리기, 5 시범
 //   lift     집을 조각별 집기 안내의 차례 { 조각의 차례: 값 }. 1 다시 집기 단서, 2 집는 시범. 모양이 같아도 따로 기억한다
 //   last     가장 최근에 어긋난 조각의 차례 또는 null
 //   best     완성할 수 있는 채로 가장 많이 채운 칸 수. 고정 조각의 칸은 세지 않는다
@@ -25,7 +25,8 @@
 // play는 { state, events }를 돌려준다. events에는 규칙 엔진의 일(rules.js)에 이어 도움이 들어간다. 한 입력에 많아야 하나다.
 //   { type:'cue', step, piece, free }   새 단서. step은 'seat' | 'frame' | 'piece' | 'turn' | 'press' | 'repick'.
 //                                       free가 true면 처음부터 보이는 단서라 추가 도움이 아니다
-//   { type:'demo', piece, steps }       풀이 중 시범. 화면이 steps를 차례로 보여 준 뒤 지금 상태를 다시 그린다. 상태는 바뀌지 않는다
+//   { type:'demo', piece, steps }       풀이 중 시범. 화면이 steps를 차례로 보여 준 뒤 지금 상태를 다시 그린다. 배치는 바뀌지 않는다.
+//                                       돌려준 state는 시범을 본 것으로 센 상태다. 시범이 시작되기 전에는 beforeDemo로 저장한다
 // 시범의 걸음
 //   { do:'lift', piece }                  조각함에서 들기. 이미 들고 있으면 없다
 //   { do:'turn', piece, times }           돌리기 표시를 times번 누르기
@@ -35,13 +36,14 @@
 //
 // 단서가 나타나는 움직임 동안 힌트 버튼을 받지 않는 것과 30초 알림은 화면이 맡는다.
 import { HELP_AT_CHOICES, HELP_AT_START } from './config.js'
-import { cellKey, cellsAt, sameCells, shapeCells } from './grid.js'
-import { createState, drag, occupancy, tapBoard, tapTray, tapTurn } from './rules.js'
+import { cellKey, cellsAt, hasCell, sameCells, shapeCells } from './grid.js'
+import { createState, drag, isComplete, occupancy, tapBoard, tapTray, tapTurn } from './rules.js'
 import { canComplete as search, deadEnds, facingOf, nextMoves as searchMoves } from './solve.js'
 
 const RANK = ['none','cue','demo']
 const STEPS = [null,'seat','frame','piece','turn']
-const LAST_CUE = 4
+// 누를 곳만 가리킨 단서의 차례. 그 뒤에 아이가 돌려서 방향이 어긋나면 돌리기 단서가 아직 남아 있다.
+const PRESS = 3
 const DEMO = 5
 // 다시 집기를 처음 배우는 걸음. 걸음을 여는 시범이 막히는 수를 먼저 놓아 보인다(명세 2장).
 const REPICK_OPENINGS = ['a3']
@@ -150,14 +152,15 @@ function guide(puzzle,state,free) {
     false,
     !single,
     single && choice,
-    choice && !(held && kept?.outline),
+    // 이미 든 조각의 방향이 어긋났으면 자리를 가리켜도 거절되므로 돌리기 단서로 넘어간다.
+    choice && !(held && (kept?.outline || move.spins > 0)),
     puzzle.rotate !== 'none' && move.spins > 0
   ]
   const came = free ? 0 : help.stage[shape] ?? 0
   let rung = STEPS.findIndex((_,n) => n > came && usable[n])
   let step = STEPS[rung]
   // 쓸 단서가 처음부터 하나도 없으면 다음에 누를 곳을 가리킨다.
-  if (rung < 0 && !came) [rung,step] = [LAST_CUE,'press']
+  if (rung < 0 && !came) [rung,step] = [PRESS,'press']
   if (rung < 0) return {
     state:aimed({ ...state, help:{ ...help, cue:kept, stage:{ ...help.stage, [shape]:DEMO }, extra:'demo' } }),
     events:[{ type:'demo', piece, steps:demoSteps(state,move) }]
@@ -239,7 +242,9 @@ function follow(puzzle,before,{ state:moved, events }) {
   let cue = changed ? null : shown
   if (cue?.type === 'move') {
     // 돌리기 표시를 한 번 누르면 그것을 가리키던 것만 사라진다.
-    if (turned?.piece === cue.piece && cue.goal === 'turn') cue = { ...cue, hand:false, goal:null }
+    // 놓을 자리를 가리키던 손도, 돌려서 그 자리에 놓을 수 없게 됐으면 거둔다. 그대로 누르면 거절되기 때문이다.
+    if (turned?.piece === cue.piece && (cue.goal === 'turn' || cue.goal === 'seat' && facingOf(shapeOf(puzzle,cue.piece),turned.turn) !== cue.turn))
+      cue = { ...cue, hand:false, goal:null }
     // 모양과 방향이 같은 다른 조각을 들었으면 그 조각으로 단서를 잇는다.
     else if (lifted && lifted.piece !== cue.piece && look(puzzle,moved,lifted.piece) === look(puzzle,moved,cue.piece))
       cue = { ...cue, piece:lifted.piece }
@@ -257,6 +262,56 @@ function follow(puzzle,before,{ state:moved, events }) {
     : changed && open && help.mode === 'cued' ? give(puzzle,state,true)
     : nothing(state)
   return { state:result.state, events:[...events,...result.events] }
+}
+
+// 시범을 아직 보여 주지 않은 상태. 거절된 조각이 돌아오는 동안 닫히면 시범은 나오지 않은 것이므로, 앞서 나온 도움까지만 적는다.
+// before는 입력을 넣기 전, after는 play가 돌려준 상태다.
+export function beforeDemo(before,after) {
+  const { stage, lift, extra } = before.help
+  const { cue } = after.help
+  return { ...after, help:{ ...after.help, stage, lift, extra:cue?.type === 'repick' && !cue.free ? raise(extra,'cue') : extra } }
+}
+
+const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const hasOnly = (value,names) => isObject(value) && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value,name))
+const HELP = ['mode','after','cue','misses','stage','lift','last','best','extra']
+const MOVE = ['type','piece','turn','at','cells','outline','frame','hand','goal','point']
+const REPICK = ['type','piece','point','free']
+
+// 불러온 놀이 상태가 이 판에서 나올 수 있는 모습인지. 형식(progress.js의 isGame)을 거친 것을 받는다.
+// 어긋난 채로 열면 판을 그리다 멈춰 그만하기도 눌리지 않는다.
+export function fitsBoard(puzzle,game) {
+  const taken = new Set(puzzle.fixed.flatMap(({ shape, turn, at }) => cellsAt(shape,turn,at).map(cellKey)))
+  const free = cells => cells.every(cell => hasCell(puzzle.cells,cell) && !taken.has(cellKey(cell)))
+  for (const [piece,{ turn, at }] of game.pieces.entries()) {
+    if (puzzle.rotate === 'none' && turn !== puzzle.pieces[piece].turn) return false
+    if (!at) continue
+    const cells = cellsAt(shapeOf(puzzle,piece),turn,at)
+    if (!free(cells)) return false
+    cells.forEach(cell => taken.add(cellKey(cell)))
+  }
+  if (game.done !== isComplete(puzzle,game)) return false
+  const { help } = game
+  if (!hasOnly(help,HELP)) return false
+  const { mode, after, cue, misses, stage, lift, last, best, extra } = help
+  const counts = (value,names,most) => isObject(value) && Object.entries(value).every(([name,count]) =>
+    names.includes(name) && Number.isSafeInteger(count) && count >= 0 && count <= most)
+  const pieces = [...puzzle.pieces.keys()]
+  const shapes = puzzle.pieces.map(({ shape }) => shape)
+  if (!RANK.includes(extra) || !['demo','cued','plain'].includes(mode) || !HELP_AT_CHOICES.includes(after) ||
+    !counts(misses,shapes,Infinity) || !counts(stage,shapes,DEMO) || !counts(lift,pieces.map(String),2) ||
+    last !== null && !pieces.includes(last) || !Number.isSafeInteger(best) || best < 0 || best > puzzle.cells.length) return false
+  if (cue === null) return true
+  if (game.done || !isObject(cue) || !pieces.includes(cue.piece)) return false
+  const { turn, at } = game.pieces[cue.piece]
+  if (cue.type === 'repick') return hasOnly(cue,REPICK) && Boolean(at) && cue.point === 'repick' && typeof cue.free === 'boolean'
+  const isCell = value => Array.isArray(value) && value.length === 2 && value.every(Number.isSafeInteger)
+  return cue.type === 'move' && hasOnly(cue,MOVE) && !at && [0,1,2,3].includes(cue.turn) &&
+    (puzzle.rotate !== 'none' || cue.turn === facingOf(shapeOf(puzzle,cue.piece),turn)) &&
+    isCell(cue.at) && Array.isArray(cue.cells) && cue.cells.length > 0 && cue.cells.every(isCell) &&
+    sameCells(cue.cells,cellsAt(shapeOf(puzzle,cue.piece),cue.turn,cue.at)) && free(cue.cells) &&
+    [cue.outline,cue.frame,cue.hand].every(value => typeof value === 'boolean') && [null,'turn','seat'].includes(cue.goal) &&
+    cue.point === (game.held === cue.piece ? cue.goal : cue.hand ? 'piece' : null)
 }
 
 // 놀이 입력을 처리한다. 입력은 다음 가운데 하나다. 모르는 입력과 완성한 뒤의 입력은 아무 일도 없다.

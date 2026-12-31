@@ -2,7 +2,7 @@
 // 화면에 보이는 것은 언제나 draw로 상태에서 다시 그릴 수 있다. 재생이 끊겨도 draw 한 번이면 맞는 모습이 된다.
 import { IDLE_NUDGE_SECONDS } from '../core/config.js'
 import { hasCell } from '../core/grid.js'
-import { openingDemo, play as handle, restartsIdle } from '../core/help.js'
+import { beforeDemo, openingDemo, play as handle, restartsIdle } from '../core/help.js'
 import { boardOfPlay, record, replaysDemo } from '../core/progress.js'
 import { createState, occupancy } from '../core/rules.js'
 import { goIcon, handArt, HAND_TIP, hintIcon, homeIcon, lotsArt, turnIcon } from './art.js'
@@ -19,6 +19,8 @@ const RETURN = 750
 const HATCH = 950
 const APPEAR = 900
 const SETTLE = 520
+// 거절된 조각과 화면 끝 사이에 남길 폭(px).
+const SHOWN = 6
 
 const NAMES = { one:'한 칸 조각', bar2:'두 칸 막대', bar3:'세 칸 막대', bar4:'네 칸 막대', square:'네모 조각', corner:'꺾인 조각' }
 
@@ -45,7 +47,8 @@ export function mount(root,app) {
   const slots = [...root.querySelectorAll('.slot')]
   const player = createPlayer(kind => { root.dataset.busy = kind ?? '' })
   let geometry = null
-  // 보여 주는 중이거나 끊긴 시범 { steps, from }. 끝까지 보여 주면 비운다.
+  // 보여 주는 중이거나 끊긴 시범 { steps, from, help }. 끝까지 보여 주면 비운다.
+  // help는 시범을 본 것으로 센 도움이다. 시범이 시작될 때 상태에 적고 비운다. 걸음을 여는 시범에는 없다.
   let demo = null
   let idle = 0
 
@@ -88,7 +91,8 @@ export function mount(root,app) {
     }
   }
 
-  // 겉모습이 바뀐 것만 새로 그린다. 새로 나타난 것에만 나타나는 움직임이 붙는다.
+  // 겉모습이 바뀐 것만 새로 그린다. 새로 나타난 것에만 나타나는 움직임이 붙고, 그런 것이 있으면 appeared가 참이 된다.
+  let appeared = false
   function renew(element,key,paint) {
     if (element.dataset.key === key) return
     element.dataset.key = key
@@ -97,6 +101,7 @@ export function mount(root,app) {
       paint()
       element.getBoundingClientRect()
       element.classList.add('appear')
+      appeared = true
     }
     element.toggleAttribute('hidden',!key)
   }
@@ -133,7 +138,11 @@ export function mount(root,app) {
     else pointAt('',null)
   }
 
+  // 단서의 그림이 나타나는 동안에는 힌트만 받지 않는다. 새 단서뿐 아니라 판을 열 때와, 들어서 손이 다음 곳으로 옮겨 갈 때도 같다.
+  const showCue = () => player.play('cue',wait => wait(APPEAR))
   function draw(ms = 0) {
+    appeared = false
+    slide([0,0],0)
     hatch.innerHTML = ''
     arrow.innerHTML = ''
     pose(game(),ms)
@@ -143,7 +152,12 @@ export function mount(root,app) {
   // 시범. 손 그림이 실제 조각 위에서 한 걸음씩 해 보인 뒤 지금 상태로 되돌린다.
   // 동작 줄이기에서는 손과 조각이 미끄러지지 않고 걸음마다 멈춘 그림으로 바뀌며, 놓을 곳까지 화살표를 그린다.
   async function runDemo() {
-    const { steps, from } = demo
+    const { steps, from, help } = demo
+    if (help) {
+      if (app.follow()) return
+      demo.help = null
+      app.set(record(app.collection,app.state,{ ...game(), help }))
+    }
     let shown = from
     draw()
     drawCue(null)
@@ -210,26 +224,42 @@ export function mount(root,app) {
     arrow.innerHTML = `<path class="arrow-under" d="${line}"/><path class="arrow-line" d="${line}"/>`
   }
 
+  // 거절된 조각이 화면 밖으로 나가면 어디가 맞지 않는지 볼 수 없다. 그동안만 화면 전체를 조각이 들어올 만큼 민다.
+  function slide([x,y],ms) {
+    root.style.transition = ms ? `transform ${ms}ms ease` : 'none'
+    root.style.transform = x || y ? `translate(${x}px,${y}px)` : ''
+    // 화면의 테두리도 함께 밀리므로 그동안은 자르지 않는다. 바깥(#app)이 화면 끝에서 자른다.
+    if (x || y) root.style.overflow = 'visible'
+    else if (!ms) root.style.overflow = ''
+  }
+  function inward({ from, size }) {
+    const { width, height, safe } = app.view()
+    const [low,high] = [[safe.left + SHOWN,safe.top + SHOWN],[width - safe.right - SHOWN,height - safe.bottom - SHOWN]]
+    return [0,1].map(axis => Math.round(Math.max(0,low[axis] - from[axis]) || Math.min(0,high[axis] - from[axis] - size[axis])))
+  }
+
   // 거절. 맞지 않는 칸을 빗금으로 잠깐 보여 준 뒤 조각이 조각함으로 천천히 돌아온다. 든 상태와 방향은 그대로다.
   const showReject = ({ piece, turn:way, at, bad },{ pieces }) => player.play('return',async wait => {
     turn.hidden = true
     stage.front(piece)
     pieces.forEach((item,other) => { if (other !== piece) stage.show(other,item,{ ms:pace(MOVE) }) })
     stage.show(piece,{ turn:way, at },{ ms:pace(MOVE) })
+    slide(inward(stage.pieceBox(piece,{ turn:way, at })),pace(MOVE))
     await wait(pace(MOVE))
     hatch.innerHTML = hatchArt(bad)
     await wait(app.calm ? HATCH * 1.6 : HATCH)
     hatch.innerHTML = ''
+    slide([0,0],pace(RETURN))
     pose(game(),RETURN)
     app.sound.play('lower')
     await wait(pace(RETURN))
   })
 
-  async function present(events) {
+  async function present(events,help) {
     const by = type => events.find(event => event.type === type)
-    const rejected = by('rejected'), placed = by('placed'), turned = by('turned'), help = by('demo')
+    const rejected = by('rejected'), placed = by('placed'), turned = by('turned'), shown = by('demo')
     const raised = by('lifted') ?? by('repicked')
-    if (help) demo = { steps:help.steps, from:game() }
+    if (shown) demo = { steps:shown.steps, from:game(), help }
     if (rejected) await showReject(rejected,game())
     else {
       if (placed ?? raised) stage.front((placed ?? raised).piece)
@@ -250,18 +280,18 @@ export function mount(root,app) {
       return runDemo()
     }
     draw(rejected ? 0 : MOVE)
-    if (by('cue')) {
-      app.sound.play('cue')
-      await player.play('cue',wait => wait(APPEAR))
-    }
+    if (by('cue')) app.sound.play('cue')
+    if (by('cue') || appeared) await showCue()
   }
 
   function act(input) {
     const { state, events } = handle(board,game(),input)
     if (!events.length) return draw(MOVE)
-    app.set(record(app.collection,app.state,state))
+    // 시범은 시작될 때 본 것으로 센다. 거절된 조각이 돌아오는 동안 닫히면 시범은 나오지 않은 것이다.
+    const waits = events.some(event => event.type === 'demo')
+    app.set(record(app.collection,app.state,waits ? beforeDemo(game(),state) : state))
     if (restartsIdle(events)) restIdle()
-    present(events)
+    present(events,state.help)
   }
 
   // 그만할지 묻는다. 묻는 동안에는 재생을 멈추고 지금 상태를 보여 준다.
@@ -274,6 +304,8 @@ export function mount(root,app) {
     find('[data-hit="stay"]').focus()
   }
   function closeAsk() {
+    // 그만을 누르고 있던 손이 창이 닫힌 뒤에 떨어져도 그만두지 않는다.
+    app.cancelTouch()
     ask.hidden = true
     for (const element of root.children) element.inert = false
     stopButton.focus()
@@ -335,6 +367,7 @@ export function mount(root,app) {
   layout()
   restIdle()
   if (demo) runDemo()
+  else if (game().help.cue) showCue()
 
   return {
     layout() {

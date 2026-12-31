@@ -102,6 +102,12 @@ export function mount(root,app) {
     if (message === 'cleared') message = null
     refresh()
   }
+  // 묻는 창을 열고 닫을 때마다 닿아 있던 손을 버리고, 이어 누른 손으로 볼 시간을 새로 잰다.
+  // 그러지 않으면 단추를 이어 누른 것이나 취소한 뒤 늦게 뗀 손이 지우기를 확정한다.
+  function switched() {
+    app.cancelTouch()
+    app.appeared()
+  }
   function openAsk() {
     const { works, steps: played, started } = eraseSummary(app.state)
     askCard.innerHTML = `<h2 id="erase-title" tabindex="-1">기록을 지울까요?</h2>
@@ -118,11 +124,12 @@ export function mount(root,app) {
     for (const element of root.children) element.inert = element !== ask
     // 길어도 위에서부터 읽도록 제목에 초점을 둔다.
     askCard.querySelector('#erase-title').focus()
+    switched()
   }
   function closeAsk() {
     ask.hidden = true
     for (const element of root.children) element.inert = false
-    app.appeared()
+    switched()
   }
   function erase() {
     // 지운 상태를 쓰는 데 성공했을 때만 실행 중인 상태를 비운다. 이미 쓴 것이므로 app.set으로 다시 쓰지 않는다.
